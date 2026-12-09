@@ -1,0 +1,6 @@
+{
+  "name": "بدال برو | متجر دراجات Trinx و Glaxy",
+  "description": "متجر متخصص في الدراجات الهوائية الأصلية Trinx و Glaxy، دراجات جبلية وطريق وقابلة للطي، مع إكسسوارات الأمان وتجربة شجرة ثلاثية الأبعاد.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
