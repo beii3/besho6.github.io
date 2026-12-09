@@ -121,7 +121,10 @@ function translateFirebaseGoogleError(err: unknown): string {
     return 'المتصفح منع فتح نافذة حسابات جوجل. يرجى السماح بالنوافذ المنبثقة لهذا الموقع والمحاولة مجدداً.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'نطاق التشغيل الحالي غير مضاف في قائمة النطاقات المصرح بها لتسجيل الدخول عبر جوجل.';
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    return host
+      ? `نطاق الموقع (${host}) غير مضاف بعد في Firebase Console ← Authentication ← Settings ← Authorized domains لتسجيل الدخول عبر جوجل.`
+      : 'نطاق التشغيل الحالي غير مضاف في قائمة النطاقات المصرح بها لتسجيل الدخول عبر جوجل.';
   }
   if (code === 'auth/operation-not-allowed') {
     return 'تسجيل الدخول عبر جوجل غير مُفعّل في مشروع المصادقة حالياً.';
