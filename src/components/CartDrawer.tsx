@@ -1,12 +1,24 @@
-import React, { useState } from 'react';
-import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, X, CheckCircle2 } from 'lucide-react';
-import type { CartItem, Product } from '../types';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Minus,
+  Phone,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { AuthUser, CartItem, Product } from '../types';
 import { FORMAT_PRICE, PRODUCTS } from '../data/products';
+import { submitStoreOrder, SUPPORT_PHONE } from '../lib/orderSupportService';
 
 interface CartDrawerProps {
   open: boolean;
   items: CartItem[];
   products?: Product[];
+  user: AuthUser | null;
   isSyncedToAccount: boolean;
   onClose: () => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
@@ -17,16 +29,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   open,
   items,
   products = PRODUCTS,
+  user,
   isSyncedToAccount,
   onClose,
   onUpdateQuantity,
   onClearCart,
 }) => {
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'shipping' | 'done'>('cart');
-  const [customerName, setCustomerName] = useState('');
+  const [customerName, setCustomerName] = useState(user?.fullName || '');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [orderNumber, setOrderNumber] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open && user?.fullName && !customerName) {
+      setCustomerName(user.fullName);
+    }
+  }, [open, user?.fullName, customerName]);
 
   if (!open) return null;
 
@@ -48,13 +69,35 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    const generatedId = `LQ-${Math.floor(100000 + Math.random() * 900000)}`;
-    setOrderNumber(generatedId);
-    await onClearCart();
-    setCheckoutStep('done');
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const res = await submitStoreOrder({
+        user,
+        customerName,
+        phone,
+        address,
+        items: detailedItems.map((entry) => ({
+          productId: entry.product.id,
+          name: entry.product.name,
+          price: entry.product.price,
+          quantity: entry.quantity,
+        })),
+      });
+      if (res.error || !res.order) {
+        setSubmitError(res.error || 'تعذر إرسال الطلب.');
+        return;
+      }
+      setOrderNumber(res.order.orderNumber);
+      await onClearCart();
+      setCheckoutStep('done');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const resetAndClose = () => {
+    setSubmitError(null);
     setCheckoutStep('cart');
     onClose();
   };
@@ -91,15 +134,22 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <CheckCircle2 className="h-8 w-8 text-[#34D399]" />
               </div>
               <h3 className="font-display text-2xl font-bold text-white">
-                تم تأكيد طلبك بنجاح
+                تم إرسال طلبك بنجاح
               </h3>
               <p className="mt-2 text-sm text-slate-300">
                 رقم الطلب الخاص بك:{' '}
                 <span className="font-bold text-[#34D399] tabular-nums">{orderNumber}</span>
               </p>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                سيتواصل معك فريق خدمة العملاء لتأكيد موعد التسليم خلال 24 ساعة. الدفع عند الاستلام متاح.
+                تم تسجيل الطلب في لوحة المتجر وسيتواصل معك فريق خدمة العملاء لتأكيد التوصيل. الدفع عند الاستلام متاح.
               </p>
+              <a
+                href={`tel:${SUPPORT_PHONE}`}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#34D399]/35 bg-[#072A1E]/55 px-4 py-2 text-xs font-bold text-[#34D399] hover:border-[#34D399]"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                <span dir="ltr">رقم الدعم المباشر: {SUPPORT_PHONE}</span>
+              </a>
               <button
                 type="button"
                 onClick={resetAndClose}
@@ -129,6 +179,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
           ) : checkoutStep === 'shipping' ? (
             <form id="checkout-form" onSubmit={handleConfirmOrder} className="space-y-4">
+              {submitError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-2xl border border-red-400/40 bg-red-500/15 p-3 text-xs text-red-200"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
               <div className="rounded-2xl border border-[#34D399]/20 bg-[#072A1E]/25 p-4 text-sm text-slate-200">
                 <div className="flex items-center justify-between">
                   <span>إجمالي الطلب المستحق:</span>
@@ -300,9 +360,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <button
                   type="submit"
                   form="checkout-form"
-                  className="btn-cyan-gradient col-span-2 min-h-[48px] rounded-xl px-4 text-sm"
+                  disabled={submitting}
+                  className="btn-cyan-gradient col-span-2 min-h-[48px] rounded-xl px-4 text-sm disabled:opacity-60"
                 >
-                  تأكيد الطلب الآن
+                  {submitting ? 'جاري إرسال الطلب...' : 'تأكيد الطلب الآن'}
                 </button>
               </div>
             )}

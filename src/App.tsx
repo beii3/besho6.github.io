@@ -5,7 +5,10 @@ import {
   Bike,
   Check,
   Compass,
+  Headphones,
   Headset,
+  Inbox,
+  Phone,
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
@@ -20,6 +23,9 @@ import type {
   Product,
   ProductCategory,
   StoreConfig,
+  StoreOrder,
+  SupportMessage,
+  SupportThread,
   TreeVisitorBadge,
 } from './types';
 import { FORMAT_PRICE } from './data/products';
@@ -30,6 +36,13 @@ import {
 } from './data/storeTemplates';
 import { getCurrentUser, isAdminUser, signOutUser, subscribeToAuth } from './lib/authService';
 import { clearCartItems, loadCartItems, upsertCartItem } from './lib/cartService';
+import {
+  connectSupportSocket,
+  fetchAdminOrders,
+  fetchAdminSupportThreads,
+  fetchMySupportThread,
+  SUPPORT_PHONE,
+} from './lib/orderSupportService';
 import { fetchTreeVisitors, syncVisitorToTree } from './lib/treeVisitorService';
 import { Navbar } from './components/Navbar';
 import { AuthPage } from './components/AuthPage';
@@ -38,6 +51,8 @@ import { ProductModal } from './components/ProductModal';
 import { DecorateTreeSection } from './components/DecorateTreeSection';
 import { StoreCustomizerModal } from './components/StoreCustomizerModal';
 import { ProfileModal } from './components/ProfileModal';
+import { OwnerInboxModal } from './components/OwnerInboxModal';
+import { SupportChatDrawer } from './components/SupportChatDrawer';
 
 export default function App() {
   const [view, setView] = useState<AppView>('home');
@@ -51,6 +66,11 @@ export default function App() {
   const [activeProductModal, setActiveProductModal] = useState<Product | null>(null);
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [supportChatOpen, setSupportChatOpen] = useState(false);
+  const [adminOrders, setAdminOrders] = useState<StoreOrder[]>([]);
+  const [adminThreads, setAdminThreads] = useState<SupportThread[]>([]);
+  const [customerMessages, setCustomerMessages] = useState<SupportMessage[]>([]);
   const [treeVisitors, setTreeVisitors] = useState<TreeVisitorBadge[]>([]);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
@@ -121,6 +141,80 @@ export default function App() {
     document.title = `${storeConfig.storeName} | التسوق الإلكتروني`;
   }, [storeConfig.storeName]);
 
+  useEffect(() => {
+    if (!user) {
+      setAdminOrders([]);
+      setAdminThreads([]);
+      setCustomerMessages([]);
+      setInboxOpen(false);
+      setSupportChatOpen(false);
+      return;
+    }
+
+    let active = true;
+    const myThreadId = user.id || user.email.trim().toLowerCase();
+
+    const loadInitialSupportAndOrders = () => {
+      if (isAdmin) {
+        fetchAdminOrders(user).then((orders) => {
+          if (active) setAdminOrders(orders);
+        });
+        fetchAdminSupportThreads(user).then((threads) => {
+          if (active) setAdminThreads(threads);
+        });
+      } else {
+        fetchMySupportThread(user).then((thread) => {
+          if (active) setCustomerMessages(thread?.messages ?? []);
+        });
+      }
+    };
+
+    loadInitialSupportAndOrders();
+
+    const disconnect = connectSupportSocket(user, {
+      onOrderCreated: (order) => {
+        if (!isAdmin) return;
+        setAdminOrders((prev) =>
+          prev.some((o) => o.id === order.id) ? prev : [order, ...prev]
+        );
+      },
+      onOrderUpdated: (order) => {
+        if (!isAdmin) return;
+        setAdminOrders((prev) => prev.map((o) => (o.id === order.id ? order : o)));
+      },
+      onSupportMessage: (payload) => {
+        if (isAdmin && payload.thread) {
+          const incoming = payload.thread;
+          setAdminThreads((prev) => {
+            const others = prev.filter((t) => t.threadId !== incoming.threadId);
+            return [incoming, ...others].sort(
+              (a, b) =>
+                new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+            );
+          });
+        } else if (!isAdmin && payload.threadId === myThreadId) {
+          setCustomerMessages((prev) =>
+            prev.some((m) => m.id === payload.message.id) ? prev : [...prev, payload.message]
+          );
+        }
+      },
+      onThreadUpdated: (thread) => {
+        if (!isAdmin) return;
+        setAdminThreads((prev) =>
+          prev.map((t) => (t.threadId === thread.threadId ? thread : t))
+        );
+      },
+      onReconnect: () => {
+        loadInitialSupportAndOrders();
+      },
+    });
+
+    return () => {
+      active = false;
+      disconnect();
+    };
+  }, [user?.id, user?.email, isAdmin]);
+
   const handleScrollToProducts = (category?: ProductCategory | 'all') => {
     if (category) setSelectedCategory(category);
     setView('home');
@@ -166,6 +260,9 @@ export default function App() {
   };
 
   const totalCartCount = cartItems.reduce((sum, i) => sum + i.quantity, 0);
+  const inboxBadgeCount =
+    adminOrders.filter((o) => o.status === 'new').length +
+    adminThreads.reduce((sum, t) => sum + (t.unreadByOwner || 0), 0);
 
   const visibleProducts =
     selectedCategory === 'all'
@@ -198,6 +295,9 @@ export default function App() {
         onSelectCategory={(cat) => handleScrollToProducts(cat)}
         onOpenCart={() => setCartOpen(true)}
         onOpenCustomizer={() => setCustomizerOpen(true)}
+        onOpenInbox={() => setInboxOpen(true)}
+        inboxBadgeCount={inboxBadgeCount}
+        onOpenSupport={() => setSupportChatOpen(true)}
         onOpenProfile={() => setProfileModalOpen(true)}
         onScrollToTree={handleScrollToTree}
         onSignOut={async () => {
@@ -207,6 +307,8 @@ export default function App() {
           setActiveProductModal(null);
           setCustomizerOpen(false);
           setProfileModalOpen(false);
+          setInboxOpen(false);
+          setSupportChatOpen(false);
           setView('login');
         }}
       />
@@ -517,9 +619,37 @@ export default function App() {
               onEditMyProfile={() => setProfileModalOpen(true)}
             />
 
-            {/* زر رجوع للأعلى فوق الشريط الأسود السفلي */}
+            {/* شريط عائم للدعم المباشر / الطلبات وزر رجوع للأعلى فوق الفوتر */}
             {view === 'home' && (
-              <div className="pointer-events-none sticky bottom-5 z-30 mx-auto flex max-w-7xl justify-end px-4 pb-5 sm:px-6">
+              <div className="pointer-events-none sticky bottom-5 z-30 mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 pb-5 sm:px-6">
+                {isAdmin ? (
+                  <button
+                    type="button"
+                    onClick={() => setInboxOpen(true)}
+                    className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#F5C953]/55 bg-[#040706]/95 px-4 text-xs font-bold text-[#F5C953] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#F5C953] hover:bg-[#072A1E]"
+                  >
+                    <Inbox className="h-4 w-4" />
+                    <span>الطلبات والدعم</span>
+                    {inboxBadgeCount > 0 && (
+                      <span className="rounded-full bg-[#F5C953] px-1.5 py-0.5 text-[10px] font-bold text-[#040706] tabular-nums">
+                        {inboxBadgeCount}
+                      </span>
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSupportChatOpen(true)}
+                    className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#34D399]/55 bg-[#072A1E]/95 px-4 text-xs font-bold text-[#34D399] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#34D399] hover:bg-[#0F5132]"
+                  >
+                    <Headphones className="h-4 w-4" />
+                    <span>الدعم المباشر</span>
+                    <span dir="ltr" className="hidden text-[11px] text-slate-200 sm:inline">
+                      · {SUPPORT_PHONE}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -557,6 +687,16 @@ export default function App() {
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4 md:justify-end">
+            <a
+              href={`tel:${SUPPORT_PHONE}`}
+              className="flex items-center gap-1.5 text-[#34D399] hover:underline"
+            >
+              <Phone className="h-3.5 w-3.5" />
+              <span>الدعم:</span>
+              <span dir="ltr" className="font-bold tabular-nums">
+                {SUPPORT_PHONE}
+              </span>
+            </a>
             {user && (
               <>
                 <button
@@ -574,15 +714,35 @@ export default function App() {
                   <Sparkles className="h-3.5 w-3.5 text-[#34D399]" />
                   <span>شجرة الزوار</span>
                 </button>
-                {isAdmin && (
+                {!isAdmin && (
                   <button
                     type="button"
-                    onClick={() => setCustomizerOpen(true)}
-                    className="flex items-center gap-1.5 rounded-lg border border-[#34D399]/40 bg-[#072A1E]/40 px-3 py-1.5 text-[#34D399] hover:border-[#34D399]"
+                    onClick={() => setSupportChatOpen(true)}
+                    className="flex items-center gap-1 text-[#34D399] hover:underline"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>تبديل النشاط التجاري</span>
+                    <Headphones className="h-3.5 w-3.5" />
+                    <span>شات الدعم</span>
                   </button>
+                )}
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setInboxOpen(true)}
+                      className="flex items-center gap-1.5 rounded-lg border border-[#F5C953]/40 bg-[#072A1E]/40 px-3 py-1.5 text-[#F5C953] hover:border-[#F5C953]"
+                    >
+                      <Inbox className="h-3.5 w-3.5" />
+                      <span>الطلبات والدعم</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomizerOpen(true)}
+                      className="flex items-center gap-1.5 rounded-lg border border-[#34D399]/40 bg-[#072A1E]/40 px-3 py-1.5 text-[#34D399] hover:border-[#34D399]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>تبديل النشاط التجاري</span>
+                    </button>
+                  </>
                 )}
               </>
             )}
@@ -594,6 +754,7 @@ export default function App() {
       {user && (
         <CartDrawer
           open={cartOpen}
+          user={user}
           items={cartItems}
           products={storeConfig.products}
           isSyncedToAccount={Boolean(user)}
@@ -620,6 +781,31 @@ export default function App() {
           currentConfig={storeConfig}
           onClose={() => setCustomizerOpen(false)}
           onApplyConfig={handleApplyStoreConfig}
+        />
+      )}
+
+      {/* لوحة الطلبات الواردة وشات الدعم (للمالك فقط) */}
+      {user && isAdmin && (
+        <OwnerInboxModal
+          open={inboxOpen}
+          isAdmin={isAdmin}
+          user={user}
+          orders={adminOrders}
+          threads={adminThreads}
+          onClose={() => setInboxOpen(false)}
+          onOrdersChange={setAdminOrders}
+          onThreadsChange={setAdminThreads}
+        />
+      )}
+
+      {/* شات الدعم المباشر للعملاء */}
+      {user && !isAdmin && (
+        <SupportChatDrawer
+          open={supportChatOpen}
+          user={user}
+          messages={customerMessages}
+          onClose={() => setSupportChatOpen(false)}
+          onMessagesChange={setCustomerMessages}
         />
       )}
 

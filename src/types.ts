@@ -92,4 +92,48 @@ export interface TreeVisitorBadge {
   updatedAt: string;
 }
 
+export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
+
+export interface OrderItem {
+  productId: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+export interface StoreOrder {
+  id: string;
+  orderNumber: string;
+  userId: string;
+  userEmail: string;
+  customerName: string;
+  phone: string;
+  address: string;
+  items: OrderItem[];
+  subtotal: number;
+  shippingCost: number;
+  total: number;
+  status: OrderStatus;
+  createdAt: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  threadId: string;
+  senderRole: 'customer' | 'owner';
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface SupportThread {
+  threadId: string;
+  customerName: string;
+  customerEmail?: string;
+  customerAvatar?: string;
+  lastMessageAt: string;
+  unreadByOwner: number;
+  messages: SupportMessage[];
+}
+
 export type AppView = 'home' | 'login' | 'signup';
