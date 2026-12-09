@@ -1,0 +1,24 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/tree-visitors/*"
+  to = "/.netlify/functions/tree-visitors"
+  status = 200
+
+[[redirects]]
+  from = "/api/tree-visitors"
+  to = "/.netlify/functions/tree-visitors"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
