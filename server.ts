@@ -68,6 +68,7 @@ const DATA_DIR = path.resolve(process.cwd(), 'data');
 const VISITORS_FILE = path.join(DATA_DIR, 'tree-visitors.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const SUPPORT_FILE = path.join(DATA_DIR, 'support-chats.json');
+const STORE_CONFIG_FILE = path.join(DATA_DIR, 'store-config.json');
 const MAX_VISITORS = 60;
 
 const STARTER_VISITORS: TreeVisitorEntry[] = [
@@ -192,6 +193,12 @@ async function startServer() {
     }
   }
 
+  function broadcastToAll(payload: unknown): void {
+    for (const meta of clients.values()) {
+      sendWs(meta.ws, payload);
+    }
+  }
+
   wss.on('connection', (ws) => {
     clients.set(ws, { ws, userId: '', isAdmin: false });
 
@@ -224,6 +231,38 @@ async function startServer() {
   });
 
   app.use(express.json({ limit: '512kb' }));
+
+  // 0. إعدادات النشاط التجاري المشتركة لجميع المستخدمين
+  app.get('/api/store-config', (_req, res) => {
+    const config = readJsonFile<Record<string, unknown> | null>(STORE_CONFIG_FILE, null);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ config });
+  });
+
+  app.put('/api/store-config', (req, res) => {
+    if (!isAdminHeader(req)) {
+      res.status(403).json({ error: 'غير مصرح لك بتعديل نشاط المتجر.' });
+      return;
+    }
+    const body = req.body as { config?: Record<string, unknown> } | undefined;
+    const config = body?.config;
+    if (
+      !config ||
+      typeof config !== 'object' ||
+      typeof config.storeName !== 'string' ||
+      !config.storeName.trim() ||
+      !Array.isArray(config.categories) ||
+      config.categories.length !== 3 ||
+      !Array.isArray(config.products)
+    ) {
+      res.status(400).json({ error: 'بيانات إعدادات المتجر غير صالحة.' });
+      return;
+    }
+
+    writeJsonFile(STORE_CONFIG_FILE, config);
+    broadcastToAll({ type: 'store:config_updated', config });
+    res.json({ config });
+  });
 
   // 1. شجرة الزوار
   app.get('/api/tree-visitors', (_req, res) => {

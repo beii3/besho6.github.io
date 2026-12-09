@@ -478,6 +478,20 @@ export function saveStoreConfig(config: StoreConfig): void {
 }
 
 export async function fetchRemoteStoreConfig(): Promise<StoreConfig | null> {
+  try {
+    const res = await fetch('/api/store-config', { cache: 'no-store' });
+    if (res.ok) {
+      const json = (await res.json()) as { config?: StoreConfig | null };
+      const cfg = json?.config;
+      if (cfg && cfg.storeName && Array.isArray(cfg.products) && cfg.categories?.length === 3) {
+        saveStoreConfig(cfg);
+        return cfg;
+      }
+    }
+  } catch {
+    // fallback below
+  }
+
   if (!isSupabaseConfigured || !supabase) return null;
   const { data, error } = await supabase
     .from('store_settings')
@@ -498,11 +512,31 @@ export async function persistStoreConfig(
   config: StoreConfig,
   user: AuthUser | null
 ): Promise<{ error: string | null }> {
-  if (!isAdminUser(user)) {
+  if (!isAdminUser(user) || !user) {
     return { error: 'غير مصرح لك بتعديل نشاط المتجر.' };
   }
 
   saveStoreConfig(config);
+
+  try {
+    const res = await fetch('/api/store-config', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-email': user.email,
+      },
+      body: JSON.stringify({ config }),
+    });
+    if (res.status === 403) {
+      return { error: 'غير مصرح لك بتعديل نشاط المتجر.' };
+    }
+    if (!res.ok && res.status >= 400 && res.status < 500) {
+      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+      return { error: errJson.error || 'تعذر حفظ إعدادات المتجر.' };
+    }
+  } catch {
+    // ignore network error if offline/static; local cache still saved
+  }
 
   if (isSupabaseConfigured && supabase) {
     const { error } = await supabase.from('store_settings').upsert(

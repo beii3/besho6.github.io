@@ -2,6 +2,7 @@ import type {
   AuthUser,
   OrderItem,
   OrderStatus,
+  StoreConfig,
   StoreOrder,
   SupportMessage,
   SupportThread,
@@ -256,6 +257,7 @@ export interface SupportSocketHandlers {
     thread?: SupportThread;
   }) => void;
   onThreadUpdated?: (thread: SupportThread) => void;
+  onStoreConfigUpdated?: (config: StoreConfig) => void;
   onReconnect?: () => void;
 }
 
@@ -309,6 +311,8 @@ export function connectSupportSocket(user: AuthUser, handlers: SupportSocketHand
           });
         } else if (data.type === 'support:thread_updated' && data.thread) {
           handlers.onThreadUpdated?.(data.thread as SupportThread);
+        } else if (data.type === 'store:config_updated' && data.config) {
+          handlers.onStoreConfigUpdated?.(data.config as StoreConfig);
         }
       } catch {
         // ignore invalid json

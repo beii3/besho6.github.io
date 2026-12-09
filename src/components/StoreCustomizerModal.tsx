@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Bike, Check, Plus, RefreshCw, Shield, ShoppingBag, Smartphone, Trash2, Upload, X } from 'lucide-react';
 import type { Product, StoreConfig } from '../types';
 import { STORE_PRESETS } from '../data/storeTemplates';
@@ -29,6 +29,22 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
   const [newPrice, setNewPrice] = useState('1200');
   const [newCategory, setNewCategory] = useState(currentConfig.categories[0].id);
   const [newSpec, setNewSpec] = useState('');
+  const nameSaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setDraft(currentConfig);
+    setNewCategory(currentConfig.categories[0].id);
+    setJsonText(JSON.stringify(currentConfig.products, null, 2));
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (nameSaveTimerRef.current !== null) {
+        window.clearTimeout(nameSaveTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!open || !isAdmin) return null;
 
@@ -215,7 +231,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
           {tab === 'presets' && (
             <div className="space-y-5">
               <p className="text-sm text-slate-300">
-                اختر نوع النشاط ليتم تحديث اسم المتجر، التصنيفات، المنتجات، والآراء بالكامل في لحظة واحدة:
+                اختر نوع النشاط ليتم تحديث اسم المتجر، التصنيفات، المنتجات، والآراء بالكامل عند جميع الزوار والعملاء فوراً:
               </p>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -315,7 +331,14 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                     onChange={(e) => {
                       const next = { ...draft, storeName: e.target.value };
                       setDraft(next);
-                      void applyUpdate(next);
+                      if (nameSaveTimerRef.current !== null) {
+                        window.clearTimeout(nameSaveTimerRef.current);
+                      }
+                      if (next.storeName.trim()) {
+                        nameSaveTimerRef.current = window.setTimeout(() => {
+                          void applyUpdate(next);
+                        }, 300);
+                      }
                     }}
                     className="min-h-[42px] flex-1 rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-sm text-white focus:border-[#34D399] focus:outline-none"
                   />

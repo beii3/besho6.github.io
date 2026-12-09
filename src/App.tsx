@@ -33,6 +33,7 @@ import {
   fetchRemoteStoreConfig,
   loadSavedStoreConfig,
   persistStoreConfig,
+  saveStoreConfig,
 } from './data/storeTemplates';
 import { getCurrentUser, isAdminUser, signOutUser, subscribeToAuth } from './lib/authService';
 import { clearCartItems, loadCartItems, upsertCartItem } from './lib/cartService';
@@ -96,8 +97,27 @@ export default function App() {
         if (mounted) setAuthLoading(false);
       });
     fetchRemoteStoreConfig().then((remote) => {
-      if (mounted && remote) setStoreConfig(remote);
+      if (mounted && remote) {
+        setStoreConfig(remote);
+        setSelectedCategory((curr) =>
+          curr === 'all' || remote.categories.some((c) => c.id === curr) ? curr : 'all'
+        );
+      }
     });
+    const refreshSharedStoreConfig = () => {
+      if (document.visibilityState === 'hidden') return;
+      fetchRemoteStoreConfig().then((remote) => {
+        if (mounted && remote) {
+          setStoreConfig(remote);
+          setSelectedCategory((curr) =>
+            curr === 'all' || remote.categories.some((c) => c.id === curr) ? curr : 'all'
+          );
+        }
+      });
+    };
+    window.addEventListener('focus', refreshSharedStoreConfig);
+    document.addEventListener('visibilitychange', refreshSharedStoreConfig);
+
     const unsubscribe = subscribeToAuth((nextUser) => {
       setUser(nextUser);
       setAuthLoading(false);
@@ -107,6 +127,8 @@ export default function App() {
     });
     return () => {
       mounted = false;
+      window.removeEventListener('focus', refreshSharedStoreConfig);
+      document.removeEventListener('visibilitychange', refreshSharedStoreConfig);
       unsubscribe();
     };
   }, []);
@@ -204,8 +226,19 @@ export default function App() {
           prev.map((t) => (t.threadId === thread.threadId ? thread : t))
         );
       },
+      onStoreConfigUpdated: (nextConfig) => {
+        saveStoreConfig(nextConfig);
+        setStoreConfig(nextConfig);
+        setSelectedCategory('all');
+        setActiveProductModal((curr) =>
+          curr && nextConfig.products.some((p) => p.id === curr.id) ? curr : null
+        );
+      },
       onReconnect: () => {
         loadInitialSupportAndOrders();
+        fetchRemoteStoreConfig().then((remote) => {
+          if (active && remote) setStoreConfig(remote);
+        });
       },
     });
 
