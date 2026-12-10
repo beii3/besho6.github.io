@@ -1,21 +1,33 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
   Headphones,
   MapPin,
   MessageSquare,
   Package,
+  Pencil,
   Phone,
+  Printer,
   Send,
+  Star,
+  Trash2,
+  TrendingUp,
   User,
   X,
 } from 'lucide-react';
-import type { AuthUser, OrderStatus, StoreOrder, SupportThread } from '../types';
+import type {
+  AuthUser,
+  OrderStatus,
+  Product,
+  ProductReview,
+  StoreOrder,
+  SupportThread,
+} from '../types';
 import { FORMAT_PRICE } from '../data/products';
 import {
   markSupportThreadRead,
   sendSupportMessage,
-  SUPPORT_PHONE,
   updateAdminOrderStatus,
 } from '../lib/orderSupportService';
 
@@ -23,11 +35,16 @@ interface OwnerInboxModalProps {
   open: boolean;
   isAdmin: boolean;
   user: AuthUser;
+  supportPhone: string;
   orders: StoreOrder[];
   threads: SupportThread[];
+  products?: Product[];
+  reviews?: ProductReview[];
   onClose: () => void;
   onOrdersChange: (next: StoreOrder[]) => void;
   onThreadsChange: (next: SupportThread[]) => void;
+  onUpdateSupportPhone: (nextPhone: string) => Promise<string | null> | void;
+  onPrintInvoice?: (order: StoreOrder) => void;
 }
 
 const STATUS_OPTIONS: { value: OrderStatus; label: string; style: string }[] = [
@@ -42,17 +59,34 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
   open,
   isAdmin,
   user,
+  supportPhone,
   orders,
   threads,
+  products = [],
+  reviews = [],
   onClose,
   onOrdersChange,
   onThreadsChange,
+  onUpdateSupportPhone,
+  onPrintInvoice,
 }) => {
-  const [tab, setTab] = useState<'orders' | 'support'>('orders');
+  const [tab, setTab] = useState<'orders' | 'support' | 'analytics'>('orders');
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [phoneInput, setPhoneInput] = useState(supportPhone);
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setPhoneInput(supportPhone);
+      setEditingPhone(false);
+      setPhoneError(null);
+    }
+  }, [open, supportPhone]);
 
   const activeThread = threads.find((t) => t.threadId === selectedThreadId) ?? null;
 
@@ -83,6 +117,65 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
 
   const newOrdersCount = orders.filter((o) => o.status === 'new').length;
   const unreadMessagesCount = threads.reduce((sum, t) => sum + (t.unreadByOwner || 0), 0);
+
+  const activeOrders = orders.filter((o) => o.status !== 'cancelled');
+  const deliveredOrders = orders.filter((o) => o.status === 'delivered');
+  const totalSalesRevenue = activeOrders.reduce((sum, o) => sum + o.total, 0);
+  const deliveredRevenue = deliveredOrders.reduce((sum, o) => sum + o.total, 0);
+  const avgOrderValue = activeOrders.length > 0 ? Math.round(totalSalesRevenue / activeOrders.length) : 0;
+  const totalUnitsSold = activeOrders.reduce(
+    (sum, o) => sum + o.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
+    0
+  );
+  const avgStoreRating =
+    reviews.length > 0
+      ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
+      : '—';
+
+  const productSalesMap = new Map<string, { name: string; qty: number; revenue: number }>();
+  for (const order of activeOrders) {
+    for (const item of order.items) {
+      const prev = productSalesMap.get(item.productId) ?? { name: item.name, qty: 0, revenue: 0 };
+      productSalesMap.set(item.productId, {
+        name: item.name || prev.name,
+        qty: prev.qty + item.quantity,
+        revenue: prev.revenue + item.price * item.quantity,
+      });
+    }
+  }
+  const topSellingProducts = Array.from(productSalesMap.values())
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 5);
+  const maxTopRevenue = topSellingProducts[0]?.revenue || 1;
+
+  const reviewByProduct = new Map<string, { sum: number; count: number }>();
+  for (const rev of reviews) {
+    const prev = reviewByProduct.get(rev.productId) ?? { sum: 0, count: 0 };
+    reviewByProduct.set(rev.productId, { sum: prev.sum + rev.rating, count: prev.count + 1 });
+  }
+  const topRatedProducts = Array.from(reviewByProduct.entries())
+    .map(([productId, stats]) => {
+      const prod = products.find((p) => p.id === productId);
+      return {
+        productId,
+        name: prod?.name || productId,
+        avg: Number((stats.sum / stats.count).toFixed(1)),
+        count: stats.count,
+      };
+    })
+    .sort((a, b) => b.avg - a.avg || b.count - a.count)
+    .slice(0, 5);
+
+  const governorateBreakdown = Array.from(
+    activeOrders.reduce((map, o) => {
+      const label = o.governorate || 'غير محددة';
+      const prev = map.get(label) ?? { label, count: 0, revenue: 0 };
+      map.set(label, { label, count: prev.count + 1, revenue: prev.revenue + o.total });
+      return map;
+    }, new Map<string, { label: string; count: number; revenue: number }>())
+  )
+    .map(([, val]) => val)
+    .sort((a, b) => b.count - a.count);
 
   const handleStatusChange = async (orderId: string, nextStatus: OrderStatus) => {
     onOrdersChange(
@@ -127,41 +220,136 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
         className="glass-card flex h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl"
       >
         {/* الرأس */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#34D399]/20 bg-[#040706]/85 px-5 py-4">
-          <div className="flex items-center gap-3">
+        <div className="border-b border-[#34D399]/20 bg-[#040706]/85 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 hover:border-[#34D399] hover:text-[#34D399]"
+              >
+                <ArrowRight className="h-3.5 w-3.5" />
+                <span>رجوع</span>
+              </button>
+              <div>
+                <h2 className="font-display text-lg font-bold text-white sm:text-xl">
+                  إدارة الطلبات وشات الدعم
+                </h2>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                  {supportPhone ? (
+                    <>
+                      <span>رقم الدعم المعروض للعملاء:</span>
+                      <span dir="ltr" className="font-bold text-[#34D399]">
+                        {supportPhone}
+                      </span>
+                    </>
+                  ) : (
+                    <span>رقم الدعم مخفي حالياً عن العملاء</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhoneInput(supportPhone);
+                      setPhoneError(null);
+                      setEditingPhone((prev) => !prev);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#34D399]/35 bg-[#072A1E]/60 px-2 py-0.5 text-[11px] font-bold text-[#34D399] hover:border-[#34D399]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    <span>{supportPhone ? 'تغيير / إزالة' : 'إضافة رقم دعم'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={onClose}
-              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 hover:border-[#34D399] hover:text-[#34D399]"
+              aria-label="إغلاق"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#34D399]"
             >
-              <ArrowRight className="h-3.5 w-3.5" />
-              <span>رجوع</span>
+              <X className="h-4 w-4" />
             </button>
-            <div>
-              <h2 className="font-display text-lg font-bold text-white sm:text-xl">
-                إدارة الطلبات وشات الدعم
-              </h2>
-              <p className="text-[11px] text-slate-400">
-                رقم الدعم المعروض للعملاء:{' '}
-                <span dir="ltr" className="font-bold text-[#34D399]">
-                  {SUPPORT_PHONE}
-                </span>
-              </p>
-            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="إغلاق"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#34D399]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {editingPhone && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[#34D399]/25 bg-white/5 p-3">
+              <input
+                type="tel"
+                dir="ltr"
+                maxLength={24}
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                placeholder="01204488608"
+                className="min-h-[38px] min-w-[170px] flex-1 rounded-xl border border-[#34D399]/30 bg-[#040706]/70 px-3 text-left text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={savingPhone || !phoneInput.trim()}
+                onClick={async () => {
+                  const cleaned = phoneInput.trim();
+                  if (cleaned.length < 4) {
+                    setPhoneError('يرجى كتابة رقم دعم صحيح أو الضغط على إزالة الرقم.');
+                    return;
+                  }
+                  setPhoneError(null);
+                  setSavingPhone(true);
+                  try {
+                    const err = await onUpdateSupportPhone(cleaned);
+                    if (err) {
+                      setPhoneError(err);
+                    } else {
+                      setEditingPhone(false);
+                    }
+                  } finally {
+                    setSavingPhone(false);
+                  }
+                }}
+                className="btn-cyan-gradient min-h-[38px] rounded-xl px-4 text-xs disabled:opacity-50"
+              >
+                {savingPhone ? 'جاري الحفظ...' : 'حفظ الرقم'}
+              </button>
+              {supportPhone && (
+                <button
+                  type="button"
+                  disabled={savingPhone}
+                  onClick={async () => {
+                    setPhoneError(null);
+                    setSavingPhone(true);
+                    try {
+                      const err = await onUpdateSupportPhone('');
+                      if (err) {
+                        setPhoneError(err);
+                      } else {
+                        setPhoneInput('');
+                        setEditingPhone(false);
+                      }
+                    } finally {
+                      setSavingPhone(false);
+                    }
+                  }}
+                  className="flex min-h-[38px] items-center gap-1 rounded-xl border border-red-400/40 bg-red-500/15 px-3 text-xs font-bold text-red-200 hover:bg-red-500/25 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>إزالة الرقم</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setEditingPhone(false)}
+                className="min-h-[38px] rounded-xl border border-white/15 px-3 text-xs text-slate-300 hover:text-white"
+              >
+                إلغاء
+              </button>
+              {phoneError && (
+                <p className="w-full text-[11px] text-red-300">{phoneError}</p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* التبويبات */}
-        <div className="flex gap-2 border-b border-[#34D399]/15 bg-[#040706]/55 px-5 py-3">
+        <div className="flex flex-wrap gap-2 border-b border-[#34D399]/15 bg-[#040706]/55 px-5 py-3">
           <button
             type="button"
             onClick={() => setTab('orders')}
@@ -197,6 +385,19 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('analytics')}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              tab === 'analytics'
+                ? 'bg-[#34D399] text-[#040706]'
+                : 'border border-white/15 text-slate-200 hover:border-[#34D399]/40'
+            }`}
+          >
+            <BarChart3 className="h-4 w-4" />
+            <span>إحصائيات المبيعات</span>
+          </button>
         </div>
 
         {/* المحتوى */}
@@ -230,20 +431,32 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                           </span>
                         </div>
 
-                        <select
-                          value={order.status}
-                          onChange={(e) =>
-                            handleStatusChange(order.id, e.target.value as OrderStatus)
-                          }
-                          aria-label={`تغيير حالة الطلب ${order.orderNumber}`}
-                          className={`rounded-xl border px-3 py-1.5 text-xs font-bold focus:outline-none ${statusMeta.style}`}
-                        >
-                          {STATUS_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value} className="bg-[#040706] text-white">
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {onPrintInvoice && (
+                            <button
+                              type="button"
+                              onClick={() => onPrintInvoice(order)}
+                              className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 transition-colors hover:border-[#34D399] hover:text-[#34D399]"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                              <span>فاتورة</span>
+                            </button>
+                          )}
+                          <select
+                            value={order.status}
+                            onChange={(e) =>
+                              handleStatusChange(order.id, e.target.value as OrderStatus)
+                            }
+                            aria-label={`تغيير حالة الطلب ${order.orderNumber}`}
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-bold focus:outline-none ${statusMeta.style}`}
+                          >
+                            {STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value} className="bg-[#040706] text-white">
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
 
                       <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -264,23 +477,49 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                           </p>
                           <p className="flex items-start gap-2 text-slate-300">
                             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#34D399]" />
-                            <span>{order.address}</span>
+                            <span>
+                              {order.governorate ? `${order.governorate} · ` : ''}
+                              {order.address}
+                            </span>
                           </p>
+                          {order.estimatedDelivery && (
+                            <p className="text-[11px] text-[#F5C953]">
+                              التوصيل المتوقع: {order.estimatedDelivery}
+                            </p>
+                          )}
+                          {order.notes && (
+                            <p className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] text-slate-200">
+                              ملاحظات العميل: {order.notes}
+                            </p>
+                          )}
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs">
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             {order.items.map((item, idx) => (
-                              <div key={`${item.productId}-${idx}`} className="flex justify-between gap-2">
-                                <span className="truncate text-slate-200">
-                                  {item.name} × {item.quantity}
-                                </span>
+                              <div key={`${item.productId}-${idx}`} className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <span className="block truncate text-slate-200">
+                                    {item.name} × {item.quantity}
+                                  </span>
+                                  {(item.selectedSize || item.selectedColor) && (
+                                    <span className="block text-[10px] text-[#34D399]">
+                                      {[item.selectedSize, item.selectedColor].filter(Boolean).join(' · ')}
+                                    </span>
+                                  )}
+                                </div>
                                 <span className="shrink-0 font-bold text-[#34D399] tabular-nums">
                                   {FORMAT_PRICE(item.price * item.quantity)}
                                 </span>
                               </div>
                             ))}
                           </div>
+                          {order.couponCode && order.discountAmount ? (
+                            <div className="mt-2 flex items-center justify-between text-[11px] text-[#34D399]">
+                              <span>كوبون ({order.couponCode})</span>
+                              <span className="tabular-nums">-{FORMAT_PRICE(order.discountAmount)}</span>
+                            </div>
+                          ) : null}
                           <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 font-bold text-white">
                             <span>الإجمالي شامل الشحن</span>
                             <span className="text-[#34D399] tabular-nums">
@@ -293,6 +532,182 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   );
                 })
               )}
+            </div>
+          ) : tab === 'analytics' ? (
+            <div className="h-full space-y-5 overflow-y-auto p-5">
+              {/* بطاقات المؤشرات الرئيسية */}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-[#34D399]/25 bg-[#040706]/65 p-4">
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>إجمالي المبيعات النشطة</span>
+                    <TrendingUp className="h-4 w-4 text-[#34D399]" />
+                  </div>
+                  <p className="mt-2 font-display text-xl font-bold text-[#34D399] tabular-nums">
+                    {FORMAT_PRICE(totalSalesRevenue)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                    من {activeOrders.length} طلب ({totalUnitsSold} قطعة)
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#34D399]/25 bg-[#040706]/65 p-4">
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>الطلبات المسلمة فعلياً</span>
+                    <Package className="h-4 w-4 text-[#34D399]" />
+                  </div>
+                  <p className="mt-2 font-display text-xl font-bold text-white tabular-nums">
+                    {FORMAT_PRICE(deliveredRevenue)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                    {deliveredOrders.length} طلب تم تسليمه
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#34D399]/25 bg-[#040706]/65 p-4">
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>متوسط قيمة الطلب</span>
+                    <BarChart3 className="h-4 w-4 text-[#F5C953]" />
+                  </div>
+                  <p className="mt-2 font-display text-xl font-bold text-[#F5C953] tabular-nums">
+                    {FORMAT_PRICE(avgOrderValue)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                    إجمالي الكتالوج: {products.length} منتج
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#34D399]/25 bg-[#040706]/65 p-4">
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>تقييم المتجر العام</span>
+                    <Star className="h-4 w-4 fill-current text-[#F5C953]" />
+                  </div>
+                  <p className="mt-2 font-display text-xl font-bold text-white tabular-nums">
+                    {avgStoreRating} / 5
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                    بناءً على {reviews.length} تقييم عملاء
+                  </p>
+                </div>
+              </div>
+
+              {/* توزيع حالات الطلبات + الشحن حسب المحافظات */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="rounded-2xl border border-[#34D399]/20 bg-[#040706]/65 p-4">
+                  <h3 className="mb-3 font-display text-base font-bold text-white">
+                    توزيع حالات الطلبات
+                  </h3>
+                  <div className="space-y-2.5">
+                    {STATUS_OPTIONS.map((opt) => {
+                      const count = orders.filter((o) => o.status === opt.value).length;
+                      const pct = orders.length > 0 ? Math.round((count / orders.length) * 100) : 0;
+                      return (
+                        <div key={opt.value} className="space-y-1 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-200">{opt.label}</span>
+                            <span className="font-bold text-[#34D399] tabular-nums">
+                              {count} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-[#34D399] transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-[#34D399]/20 bg-[#040706]/65 p-4">
+                  <h3 className="mb-3 font-display text-base font-bold text-white">
+                    الطلبات حسب المحافظة
+                  </h3>
+                  {governorateBreakdown.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-slate-400">
+                      لا توجد طلبات مسجلة بعد لعرض توزيع المحافظات.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5 text-xs">
+                      {governorateBreakdown.map((g) => (
+                        <div
+                          key={g.label}
+                          className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2"
+                        >
+                          <span className="font-medium text-slate-200">{g.label}</span>
+                          <div className="flex items-center gap-3 tabular-nums">
+                            <span className="text-slate-400">{g.count} طلب</span>
+                            <span className="font-bold text-[#34D399]">{FORMAT_PRICE(g.revenue)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* الأكثر مبيعاً + الأعلى تقييماً */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="rounded-2xl border border-[#34D399]/20 bg-[#040706]/65 p-4">
+                  <h3 className="mb-3 font-display text-base font-bold text-white">
+                    المنتجات الأكثر مبيعاً
+                  </h3>
+                  {topSellingProducts.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-slate-400">
+                      ستظهر هنا المنتجات الأكثر مبيعاً مع أول طلبات المتجر.
+                    </p>
+                  ) : (
+                    <div className="space-y-3 text-xs">
+                      {topSellingProducts.map((item) => {
+                        const pct = Math.max(8, Math.round((item.revenue / maxTopRevenue) * 100));
+                        return (
+                          <div key={item.name} className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate font-bold text-white">{item.name}</span>
+                              <span className="shrink-0 text-[#34D399] tabular-nums">
+                                {item.qty} مبيعة · {FORMAT_PRICE(item.revenue)}
+                              </span>
+                            </div>
+                            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                              <div
+                                className="h-full rounded-full bg-[#34D399]"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-[#34D399]/20 bg-[#040706]/65 p-4">
+                  <h3 className="mb-3 font-display text-base font-bold text-white">
+                    المنتجات الأعلى تقييماً
+                  </h3>
+                  {topRatedProducts.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-slate-400">
+                      لا توجد تقييمات مضافة بعد.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5 text-xs">
+                      {topRatedProducts.map((item) => (
+                        <div
+                          key={item.productId}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2"
+                        >
+                          <span className="truncate font-medium text-white">{item.name}</span>
+                          <span className="inline-flex shrink-0 items-center gap-1 font-bold text-[#F5C953] tabular-nums">
+                            <Star className="h-3.5 w-3.5 fill-current" />
+                            {item.avg} ({item.count})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           ) : (
             <div className="grid h-full grid-cols-1 md:grid-cols-12">

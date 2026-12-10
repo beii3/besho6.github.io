@@ -5,6 +5,7 @@ import { HERO_IMAGE, PRODUCTS } from './products';
 
 export const BIKES_STORE_PRESET: StoreConfig = {
   presetId: 'bikes',
+  catalogVersion: 3,
   storeName: 'بدال برو',
   heroTitle: 'انطلق بقوة مع دراجات Trinx و Galaxy',
   heroDescription:
@@ -76,6 +77,7 @@ export const BIKES_STORE_PRESET: StoreConfig = {
 
 export const CCTV_STORE_PRESET: StoreConfig = {
   presetId: 'cctv',
+  catalogVersion: 3,
   storeName: 'رؤية أمان',
   heroTitle: 'كاميرات مراقبة Hikvision و Dahua الأصلية',
   heroDescription:
@@ -167,6 +169,62 @@ export const CCTV_STORE_PRESET: StoreConfig = {
       description: 'وحدة أمان ذكية خارجية تجمع بين الكشاف التلقائي وكاميرا مراقبة واي فاي 2K وذاكرة داخلية 32GB.',
       specs: ['كشف أشخاص بالذكاء الاصطناعي وتنبيه فوري', 'تحدث ثنائي الاتجاه عبر الهاتف', 'تخزين مدمج 32GB eMMC مقاوم للماء'],
     },
+    {
+      id: 'cam-ezviz-c6n-4mp',
+      name: 'كاميرا داخلية EZVIZ C6N 4MP واي فاي متحركة 360°',
+      category: 'cameras',
+      categoryLabel: 'الكاميرات',
+      price: 3950,
+      image: '/src/assets/images/cctv_ezviz_indoor_hdd_1796906000689.jpg',
+      shortSpec: 'دقة 2K (4MP) · تتبع تلقائي للحركة · مايك وسماعة مدمجة',
+      description:
+        'كاميرا مراقبة منزلية ذكية من EZVIZ بدوران أفقي 340° وعمودي لتغطية الغرفة بالكامل مع التحدث المباشر عبر الموبايل.',
+      specs: [
+        'دقة 4 ميجابكسل فائقة الوضوح ليلاً ونهاراً',
+        'وضع الخصوصية لحماية العائلة بضغطة زر',
+        'دعم كارت ميموري حتى 256GB والتخزين السحابي',
+      ],
+      sizes: ['4MP (2K)', '2MP (1080p)'],
+      colors: ['أبيض مطفي'],
+      badge: 'الأكثر مبيعاً للمنازل',
+    },
+    {
+      id: 'acc-wd-purple-2tb',
+      name: 'هارد مراقبة WD Purple 2TB مخصص للتسجيل 24/7',
+      category: 'accessories',
+      categoryLabel: 'أجهزة التسجيل',
+      price: 6850,
+      image: '/src/assets/images/cctv_ezviz_indoor_hdd_1796906000689.jpg',
+      shortSpec: 'سعة 2 تيرابايت · AllFrame™ AI · تشغيل مستمر 24 ساعة',
+      description:
+        'قرص صلب احترافي من ويسترن ديجيتال مصمم خصيصاً لأجهزة DVR و NVR لتحمل التسجيل المتواصل بدون تقطيع.',
+      specs: [
+        'يدعم حتى 64 كاميرا HD في وقت واحد',
+        'مقاوم للحرارة والاهتزاز للعمل المستمر 24/7',
+        'ضمان استبدال معتمد 3 سنوات',
+      ],
+      sizes: ['2TB', '4TB'],
+      colors: ['بنفسجي (Surveillance)'],
+      badge: 'أساسي للتسجيل',
+    },
+    {
+      id: 'acc-hik-dvr-4ch',
+      name: 'جهاز تسجيل Hikvision DVR 4 قنوات 5MP مع هارد 1TB',
+      category: 'accessories',
+      categoryLabel: 'أجهزة التسجيل',
+      price: 5650,
+      image: '/src/assets/images/prod_cctv_acc_nvr_1796810527480.jpg',
+      shortSpec: 'باقة 4 قنوات جاهزة · كشف أشخاص ذكي · ربط Hik-Connect',
+      description:
+        'وحدة تسجيل اقتصادية كاملة مع هارد 1 تيرابايت مدمج وجاهزة للتركيب الفوري في المحلات والشقق.',
+      specs: [
+        'يدعم كاميرات 5MP Turbo HD و IP',
+        'ضغط H.265 Pro+ لتوفير مساحة التخزين حتى 75%',
+        'مشاهدة حية واسترجاع التسجيلات من الموبايل',
+      ],
+      sizes: ['4 قنوات + 1TB', '8 قنوات + 2TB'],
+      colors: ['أسود'],
+    },
   ],
   whyUs: [
     {
@@ -215,6 +273,7 @@ export const CCTV_STORE_PRESET: StoreConfig = {
 
 export const SUPERMARKET_STORE_PRESET: StoreConfig = {
   presetId: 'supermarket',
+  catalogVersion: 3,
   storeName: 'طازج ماركت',
   heroTitle: 'مقاضي البيت طازجة بأسعار السوق اليوم',
   heroDescription:
@@ -296,6 +355,99 @@ export const SUPERMARKET_STORE_PRESET: StoreConfig = {
       description: 'بن فاخر محمص ومطحون أسبوعياً بقوام كريمي ورائحة غنية لمزاج القهوة الصباحي.',
       specs: ['حبوب أرابيكا منتقاة', 'كيس محكم بصمام حفظ النكهة', 'وزن صافي 250 جرام'],
     },
+    {
+      id: 'sup-doha-rice-5kg',
+      name: 'أرز الضحى مصري فاخر 5 كجم',
+      category: 'grocery',
+      categoryLabel: 'بقالة وقهوة',
+      price: 195,
+      image: '/src/assets/images/sup_rice_oil_pantry_1796905999870.jpg',
+      shortSpec: 'حبة مصرية كاملة · نقي 100% بدون شوائب · 5 كجم',
+      description:
+        'أرز الضحى المصري الفاخر منقى إلكترونياً وجاهز للطهي مباشرة بدون غسيل مع قوام متماسك وطعم أصيل.',
+      specs: [
+        'وزن عائلي اقتصادي 5 كيلوجرام',
+        'نسبة كسر منخفضة جداً وتعبئة آلية محكمة',
+        'مثالي للأرز بالشعرية والمحاشي والطواجن',
+      ],
+      sizes: ['5 كجم', '1 كجم'],
+      colors: ['عبوة عائلية'],
+      badge: 'سعر اليوم',
+    },
+    {
+      id: 'sup-crystal-oil-2200',
+      name: 'زيت كريستال عباد الشمس النقي 2.2 لتر',
+      category: 'grocery',
+      categoryLabel: 'بقالة وقهوة',
+      price: 210,
+      image: '/src/assets/images/sup_rice_oil_pantry_1796905999870.jpg',
+      shortSpec: 'خفيف بدون كوليسترول · غني بفيتامين E · زجاجة 2.2 لتر',
+      description:
+        'زيت عباد شمس نقي 100% من كريستال مناسب للطبخ اليومي والقلي الخفيف بطعم طبيعي خفيف على المعدة.',
+      specs: [
+        'سعة 2.2 لتر موفرة للأسرة',
+        'خالي تماماً من الكوليسترول والدهون المتحولة',
+        'تاريخ إنتاج وصلاحية حديثة',
+      ],
+      sizes: ['2.2 لتر', '800 مل'],
+      colors: ['عباد الشمس', 'ذرة صافي'],
+      badge: 'الأكثر مبيعاً',
+    },
+    {
+      id: 'sup-imtenan-honey-450',
+      name: 'عسل نوارة البرسيم امتنان طبيعي 100% (450 جم)',
+      category: 'grocery',
+      categoryLabel: 'بقالة وقهوة',
+      price: 155,
+      image: '/src/assets/images/sup_honey_tea_pantry_1796906000586.jpg',
+      shortSpec: 'مفحوص معملياً · بدون سكر مضاف · برطمان زجاجي 450 جم',
+      description:
+        'عسل نحل طبيعي من زهور البرسيم المصرية من امتنان، خاضع لاختبارات الجودة والنقاء لتعزيز المناعة والطاقة.',
+      specs: [
+        'نقي 100% ومختوم بضمان امتنان للجودة',
+        'برطمان زجاجي محكم يحفظ القيمة الغذائية',
+        'مناسب للإفطار والمشروبات الدافئة والحلويات',
+      ],
+      sizes: ['450 جم', '900 جم'],
+      colors: ['نوارة البرسيم'],
+      badge: 'طبيعي 100%',
+    },
+    {
+      id: 'sup-lipton-tea-250',
+      name: 'شاي ليبتون العلامة الصفراء ناعم 250 جم',
+      category: 'grocery',
+      categoryLabel: 'بقالة وقهوة',
+      price: 65,
+      image: '/src/assets/images/sup_honey_tea_pantry_1796906000586.jpg',
+      shortSpec: 'أوراق شاي منتقاة · نكهة غنية · عبوة توفير 250 جم',
+      description:
+        'شاي ليبتون الأصلي المفضل في البيت المصري بمذاقه المتوازن ولونه الذهبي الصافي لكل أوقات اليوم.',
+      specs: [
+        'أوراق شاي طبيعية سريعة الذوبان والنكهة',
+        'تغليف محكم يحافظ على الطزاجة',
+        'وزن صافي 250 جرام',
+      ],
+      sizes: ['250 جم', '100 فتلة'],
+      colors: ['ناعم', 'خشن كيني'],
+    },
+    {
+      id: 'sup-domty-feta-500',
+      name: 'جبنة دومتي بلس أبيض فيتا 500 جم (عبوة ثنائية)',
+      category: 'dairy',
+      categoryLabel: 'الألبان والأجبان',
+      price: 95,
+      image: '/src/assets/images/sup_dairy_pack_1796811475054.jpg',
+      shortSpec: 'عبوتان × 500 جم · قوام كريمي غني · جاهزة للفطار',
+      description:
+        'عرض التوفير من دومتي بلس يضم عبوتين 500 جرام بقوام كريمي ناعم ومثالي للسندوتشات والسلطات.',
+      specs: [
+        'عبوتان وزن إجمالي 1 كيلوجرام',
+        'حفظ مبرد وتغليف تتراباك صحي محكم',
+        'سعر اقتصادي يومي للعائلة',
+      ],
+      sizes: ['عبوتان × 500 جم'],
+      colors: ['أبيض فيتا', 'قليل الملح (لايت)'],
+    },
   ],
   whyUs: [
     {
@@ -344,6 +496,7 @@ export const SUPERMARKET_STORE_PRESET: StoreConfig = {
 
 export const ELECTRONICS_STORE_PRESET: StoreConfig = {
   presetId: 'electronics',
+  catalogVersion: 3,
   storeName: 'تيك نبض',
   heroTitle: 'أحدث الأجهزة الذكية بأفضل سعر في مصر',
   heroDescription:
@@ -402,6 +555,82 @@ export const ELECTRONICS_STORE_PRESET: StoreConfig = {
       shortSpec: 'عزل ضوضاء متكيف 98% · بطارية 40 ساعة · دعم LDAC',
       description: 'سماعة رأس لاسلكية من أنكر بتجربة صوت Hi-Res غنية وعزل قوي للضوضاء أثناء المواصلات والعمل.',
       specs: ['تشغيل حتى 40 ساعة مع تفعيل ANC', 'شحن سريع 5 دقائق يمنحك 4 ساعات تشغيل', 'وسائد أذن مريحة وعزل مثالي للمكالمات'],
+    },
+    {
+      id: 'el-samsung-a55-5g',
+      name: 'هاتف Samsung Galaxy A55 5G سعة 256GB رام 8GB',
+      category: 'phones',
+      categoryLabel: 'الهواتف الذكية',
+      price: 19950,
+      image: '/src/assets/images/elec_samsung_a55_1796905999183.jpg',
+      shortSpec: 'شاشة Super AMOLED 120Hz · كاميرا 50MP OIS · مقاوم للماء IP67',
+      description:
+        'الهاتف الأكثر مبيعاً في الفئة المتوسطة العليا بمصر بإطار معدني فاخر ومعالج Exynos 1480 وتحديثات أمان لسنوات.',
+      specs: [
+        'ذاكرة داخلية 256 جيجا مع رام 8 جيجا',
+        'كاميرا رئيسية 50 ميجابكسل بمثبت بصري OIS',
+        'بطارية 5000mAh مع شحن سريع 25 واط وضمان سامسونج مصر',
+      ],
+      sizes: ['256GB / 8GB RAM', '128GB / 8GB RAM'],
+      colors: ['أزرق ثلجي', 'كحلي داكن', 'بنفسجي'],
+      badge: 'الأكثر طلباً في مصر',
+    },
+    {
+      id: 'el-airpods-pro-2',
+      name: 'سماعة Apple AirPods Pro (الجيل الثاني) USB-C الأصلية',
+      category: 'audio',
+      categoryLabel: 'الصوتيات',
+      price: 11850,
+      image: '/src/assets/images/elec_airpods_pro_1796905996639.jpg',
+      shortSpec: 'شريحة H2 · عزل ضوضاء مضاعف · علبة شحن MagSafe USB-C',
+      description:
+        'سماعات أبل اللاسلكية الأصلية بتقنية الصوت التكيفي وعزل الضوضاء النشط الفائق مع مقاومة للعرق والغبار IP54.',
+      specs: [
+        'عزل ضوضاء ANC أقوى بمرتين مع وضع الشفافية التكيفي',
+        'صوت مكاني مخصص Spatial Audio لمكالمات وموسيقى نقية',
+        'حتى 30 ساعة تشغيل مع علبة الشحن اللاسلكية',
+      ],
+      sizes: ['إصدار USB-C الأصلي'],
+      colors: ['أبيض'],
+      badge: 'أصلي بضمان',
+    },
+    {
+      id: 'el-anker-powerbank-20k',
+      name: 'باور بانك Anker 325 سعة 20000mAh شحن سريع PowerIQ',
+      category: 'phones',
+      categoryLabel: 'الهواتف الذكية',
+      price: 1750,
+      image: '/src/assets/images/elec_powerbank_anker_1796905998100.jpg',
+      shortSpec: 'سعة حقيقية 20,000mAh · منفذين USB-A + USB-C · حماية ذكية',
+      description:
+        'بطارية محمولة عالية السعة من أنكر تشحن هاتفك حتى 4 مرات كاملة بأمان تام وحماية من ارتفاع الحرارة.',
+      specs: [
+        'تقنية PowerIQ للشحن الذكي المتوافق مع iPhone و Samsung',
+        'تصميم نحيف وخفيف سهل الحمل في السفر والجامعة',
+        'يشمل كابل USB-C أصلي وضمان 18 شهر',
+      ],
+      sizes: ['20,000mAh', '10,000mAh'],
+      colors: ['أسود مطفي'],
+      badge: 'أفضل قيمة',
+    },
+    {
+      id: 'el-macbook-air-m2',
+      name: 'لابتوب Apple MacBook Air 13.6" M2 رام 16GB SSD 256GB',
+      category: 'laptops',
+      categoryLabel: 'أجهزة اللابتوب',
+      price: 52900,
+      image: '/src/assets/images/elec_laptop_pro_1796811477334.jpg',
+      shortSpec: 'شريحة Apple M2 · شاشة Liquid Retina · بطارية 18 ساعة',
+      description:
+        'خيار المبرمجين وصناع المحتوى الأول بوزن 1.24 كجم فقط وتصميم بدون مروحة وصوت نقي 4 سماعات.',
+      specs: [
+        'معالج Apple M2 بأداء خارق في المونتاج والبرمجة',
+        'رام 16GB موحدة وهارد SSD فائق السرعة',
+        'بطارية تدوم حتى 18 ساعة عمل متواصل مع شاحن MagSafe',
+      ],
+      sizes: ['13.6" · 16GB / 256GB', '13.6" · 16GB / 512GB'],
+      colors: ['رمادي فلكي', 'فضي', 'منتصف الليل'],
+      badge: 'للمحترفين',
     },
   ],
   whyUs: [
@@ -467,13 +696,30 @@ function ensureM007First(cfg: StoreConfig): StoreConfig {
   return { ...cfg, products: [m007, ...without] };
 }
 
+function syncCatalogDefaults(cfg: StoreConfig): StoreConfig {
+  let next = ensureM007First(cfg);
+  if (next.presetId !== 'custom' && (next.catalogVersion ?? 0) < 3) {
+    const preset = STORE_PRESETS[next.presetId];
+    if (preset) {
+      const existingIds = new Set(next.products.map((p) => p.id));
+      const newPresetItems = preset.products.filter((p) => !existingIds.has(p.id));
+      next = ensureM007First({
+        ...next,
+        catalogVersion: 3,
+        products: [...next.products, ...newPresetItems],
+      });
+    }
+  }
+  return next;
+}
+
 export function loadSavedStoreConfig(): StoreConfig {
   try {
     const raw = localStorage.getItem(STORE_CONFIG_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as StoreConfig;
       if (parsed && parsed.storeName && Array.isArray(parsed.products) && parsed.categories?.length === 3) {
-        return ensureM007First(parsed);
+        return syncCatalogDefaults(parsed);
       }
     }
   } catch {
@@ -493,7 +739,7 @@ export async function fetchRemoteStoreConfig(): Promise<StoreConfig | null> {
       const json = (await res.json()) as { config?: StoreConfig | null };
       const cfg = json?.config;
       if (cfg && cfg.storeName && Array.isArray(cfg.products) && cfg.categories?.length === 3) {
-        const normalized = ensureM007First(cfg);
+        const normalized = syncCatalogDefaults(cfg);
         saveStoreConfig(normalized);
         return normalized;
       }
@@ -512,8 +758,9 @@ export async function fetchRemoteStoreConfig(): Promise<StoreConfig | null> {
   if (error || !data?.config) return null;
   const cfg = data.config as StoreConfig;
   if (cfg && cfg.storeName && Array.isArray(cfg.products) && cfg.categories?.length === 3) {
-    saveStoreConfig(cfg);
-    return cfg;
+    const normalized = syncCatalogDefaults(cfg);
+    saveStoreConfig(normalized);
+    return normalized;
   }
   return null;
 }

@@ -2,13 +2,139 @@ import type {
   AuthUser,
   OrderItem,
   OrderStatus,
+  Product,
+  ProductReview,
+  PromoCoupon,
   StoreConfig,
   StoreOrder,
   SupportMessage,
   SupportThread,
+  TreeVisitorBadge,
 } from '../types';
 
+export interface GovernorateShippingRate {
+  id: string;
+  label: string;
+  cost: number;
+  eta: string;
+}
+
+export const FREE_SHIPPING_THRESHOLD = 15000;
+
+export const GOVERNORATE_SHIPPING_RATES: GovernorateShippingRate[] = [
+  { id: 'cairo_giza', label: 'القاهرة والجيزة', cost: 100, eta: '1-2 يوم عمل' },
+  { id: 'alexandria', label: 'الإسكندرية', cost: 130, eta: '2-3 أيام عمل' },
+  { id: 'delta_canal', label: 'الدلتا ومدن القناة', cost: 150, eta: '2-4 أيام عمل' },
+  { id: 'upper_egypt', label: 'محافظات الصعيد', cost: 190, eta: '3-5 أيام عمل' },
+  { id: 'red_sea_sinai', label: 'البحر الأحمر وسيناء ومطروح', cost: 220, eta: '4-6 أيام عمل' },
+];
+
+export function resolveShippingByGovernorate(
+  governorateId: string,
+  netSubtotal: number
+): { governorate: GovernorateShippingRate; cost: number } {
+  const matched =
+    GOVERNORATE_SHIPPING_RATES.find((g) => g.id === governorateId) ??
+    GOVERNORATE_SHIPPING_RATES[0];
+  const cost = netSubtotal <= 0 || netSubtotal >= FREE_SHIPPING_THRESHOLD ? 0 : matched.cost;
+  return { governorate: matched, cost };
+}
+
+export function resolveProductVariants(product: Product): { sizes: string[]; colors: string[] } {
+  const customSizes = Array.isArray(product.sizes)
+    ? product.sizes.map((s) => s.trim()).filter(Boolean)
+    : [];
+  const customColors = Array.isArray(product.colors)
+    ? product.colors.map((c) => c.trim()).filter(Boolean)
+    : [];
+
+  if (customSizes.length > 0 || customColors.length > 0) {
+    return { sizes: customSizes, colors: customColors };
+  }
+
+  const lowerName = product.name.toLowerCase();
+  const isBikeCat = product.category === 'trinx' || product.category === 'glaxy';
+  const looksLikeBike =
+    isBikeCat ||
+    lowerName.includes('دراجة') ||
+    lowerName.includes('عجلة') ||
+    lowerName.includes('trinx') ||
+    lowerName.includes('galaxy');
+
+  if (looksLikeBike) {
+    let sizes = ['26"', '27.5"', '29"'];
+    if (lowerName.includes('20')) {
+      sizes = ['20" (طي سريع)'];
+    } else if (lowerName.includes('700c') || lowerName.includes('طريق') || lowerName.includes('سباق')) {
+      sizes = ['50 سم (700C)', '54 سم (700C)'];
+    } else if (lowerName.includes('29')) {
+      sizes = ['29"', '27.5"', '26"'];
+    }
+    return {
+      sizes,
+      colors: ['أسود مطفي', 'أخضر زمردي', 'أزرق معدني', 'رمادي تيتانيوم'],
+    };
+  }
+
+  if (product.category === 'accessories' || lowerName.includes('خوذة')) {
+    return {
+      sizes: ['مقاس موحد (قابل للضبط)'],
+      colors: ['أسود', 'رمادي', 'أحمر رياضي'],
+    };
+  }
+
+  return { sizes: [], colors: [] };
+}
+
 export const SUPPORT_PHONE = '01204488608';
+
+export const DEFAULT_STORE_COUPONS: PromoCoupon[] = [
+  {
+    code: 'WELCOME10',
+    type: 'percent',
+    value: 10,
+    minSubtotal: 1000,
+    active: true,
+    label: 'خصم ترحيبي 10%',
+  },
+];
+
+export function resolveSupportPhone(config?: Pick<StoreConfig, 'supportPhone'> | null): string {
+  if (!config || config.supportPhone === undefined) return SUPPORT_PHONE;
+  return config.supportPhone.trim();
+}
+
+export function resolveStoreCoupons(config?: Pick<StoreConfig, 'coupons'> | null): PromoCoupon[] {
+  if (!config || !Array.isArray(config.coupons)) return DEFAULT_STORE_COUPONS;
+  return config.coupons;
+}
+
+export function evaluateCouponDiscount(
+  subtotal: number,
+  rawCode: string,
+  coupons: PromoCoupon[]
+): { coupon: PromoCoupon | null; discountAmount: number; error: string | null } {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) {
+    return { coupon: null, discountAmount: 0, error: 'أدخل كود الخصم أولاً.' };
+  }
+  const matched = coupons.find((c) => c.code.trim().toUpperCase() === code);
+  if (!matched || !matched.active) {
+    return { coupon: null, discountAmount: 0, error: 'كود الخصم غير صالح أو منتهي حالياً.' };
+  }
+  if (matched.minSubtotal && subtotal < matched.minSubtotal) {
+    return {
+      coupon: null,
+      discountAmount: 0,
+      error: `الحد الأدنى لتفعيل هذا الكوبون ${matched.minSubtotal.toLocaleString('en-US')} ج.م.`,
+    };
+  }
+  const discountAmount =
+    matched.type === 'percent'
+      ? Math.min(subtotal, Math.round((subtotal * Math.min(90, Math.max(1, matched.value))) / 100))
+      : Math.min(subtotal, Math.max(0, Math.round(matched.value)));
+  return { coupon: matched, discountAmount, error: null };
+}
 
 const ORDERS_CACHE_KEY = 'laqta_orders_cache_v1';
 const SUPPORT_CACHE_KEY = 'laqta_support_cache_v1';
@@ -52,7 +178,10 @@ export async function submitStoreOrder(params: {
   customerName: string;
   phone: string;
   address: string;
+  governorateId?: string;
+  notes?: string;
   items: OrderItem[];
+  couponCode?: string;
 }): Promise<{ order: StoreOrder | null; error: string | null }> {
   const userId = params.user?.id || params.user?.email || 'guest';
   const userEmail = params.user?.email || '';
@@ -63,6 +192,7 @@ export async function submitStoreOrder(params: {
       headers: {
         'Content-Type': 'application/json',
         ...(userEmail ? { 'x-user-email': userEmail } : {}),
+        ...(userId ? { 'x-user-id': userId } : {}),
       },
       body: JSON.stringify({
         userId,
@@ -70,7 +200,10 @@ export async function submitStoreOrder(params: {
         customerName: params.customerName,
         phone: params.phone,
         address: params.address,
+        governorateId: params.governorateId || 'cairo_giza',
+        ...(params.notes?.trim() ? { notes: params.notes.trim() } : {}),
         items: params.items,
+        ...(params.couponCode ? { couponCode: params.couponCode } : {}),
       }),
     });
     const contentType = res.headers.get('content-type') || '';
@@ -95,6 +228,108 @@ export async function submitStoreOrder(params: {
       order: null,
       error: 'تعذر الاتصال بخادم الطلبات، تأكد من اتصال الإنترنت وحاول مرة أخرى.',
     };
+  }
+}
+
+export async function fetchMyOrders(user: AuthUser): Promise<StoreOrder[]> {
+  const userId = user.id || user.email.trim().toLowerCase();
+  const userEmail = user.email.trim().toLowerCase();
+  try {
+    const res = await fetch(`/api/orders?userId=${encodeURIComponent(userId)}`, {
+      cache: 'no-store',
+      headers: {
+        ...(userEmail ? { 'x-user-email': userEmail } : {}),
+        ...(userId ? { 'x-user-id': userId } : {}),
+      },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { orders?: StoreOrder[] };
+      if (Array.isArray(data.orders)) {
+        return data.orders;
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return readCachedOrders().filter(
+    (o) =>
+      (userEmail && o.userEmail?.toLowerCase() === userEmail) ||
+      (userId && o.userId === userId)
+  );
+}
+
+export async function cancelMyOrder(
+  user: AuthUser,
+  orderId: string
+): Promise<{ order: StoreOrder | null; error: string | null }> {
+  const userId = user.id || user.email.trim().toLowerCase();
+  const userEmail = user.email.trim().toLowerCase();
+  try {
+    const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(userEmail ? { 'x-user-email': userEmail } : {}),
+        ...(userId ? { 'x-user-id': userId } : {}),
+      },
+      body: JSON.stringify({ status: 'cancelled' }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { order?: StoreOrder; error?: string };
+    if (res.ok && data.order) {
+      return { order: data.order, error: null };
+    }
+    return { order: null, error: data.error || 'تعذر إلغاء الطلب.' };
+  } catch {
+    return { order: null, error: 'تعذر الاتصال بالخادم لإلغاء الطلب.' };
+  }
+}
+
+export async function fetchProductReviews(productId?: string): Promise<ProductReview[]> {
+  const query = productId ? `?productId=${encodeURIComponent(productId)}` : '';
+  try {
+    const res = await fetch(`/api/reviews${query}`, { cache: 'no-store' });
+    if (res.ok) {
+      const data = (await res.json()) as { reviews?: ProductReview[] };
+      if (Array.isArray(data.reviews)) return data.reviews;
+    }
+  } catch {
+    // fallback
+  }
+  return [];
+}
+
+export async function submitProductReview(params: {
+  user: AuthUser;
+  productId: string;
+  rating: number;
+  comment: string;
+}): Promise<{ review: ProductReview | null; error: string | null }> {
+  try {
+    const res = await fetch('/api/reviews', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-email': params.user.email,
+      },
+      body: JSON.stringify({
+        productId: params.productId,
+        userId: params.user.id || params.user.email,
+        userEmail: params.user.email,
+        authorName: params.user.fullName || params.user.email.split('@')[0],
+        rating: params.rating,
+        comment: params.comment,
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      review?: ProductReview;
+      error?: string;
+    };
+    if (res.ok && data.review) {
+      return { review: data.review, error: null };
+    }
+    return { review: null, error: data.error || 'تعذر حفظ التقييم.' };
+  } catch {
+    return { review: null, error: 'تعذر الاتصال بالخادم لحفظ التقييم.' };
   }
 }
 
@@ -254,6 +489,8 @@ export interface SupportSocketHandlers {
   }) => void;
   onThreadUpdated?: (thread: SupportThread) => void;
   onStoreConfigUpdated?: (config: StoreConfig) => void;
+  onReviewCreated?: (review: ProductReview) => void;
+  onTreeVisitorsUpdated?: (visitors: TreeVisitorBadge[]) => void;
   onReconnect?: () => void;
 }
 
@@ -331,6 +568,10 @@ export function connectSupportSocket(user: AuthUser, handlers: SupportSocketHand
           handlers.onThreadUpdated?.(data.thread as SupportThread);
         } else if (data.type === 'store:config_updated' && data.config) {
           handlers.onStoreConfigUpdated?.(data.config as StoreConfig);
+        } else if (data.type === 'review:created' && data.review) {
+          handlers.onReviewCreated?.(data.review as ProductReview);
+        } else if (data.type === 'tree:visitors_updated' && Array.isArray(data.visitors)) {
+          handlers.onTreeVisitorsUpdated?.(data.visitors as TreeVisitorBadge[]);
         }
       } catch {
         // ignore invalid json

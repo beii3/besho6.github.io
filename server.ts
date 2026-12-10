@@ -20,6 +20,28 @@ interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+  selectedSize?: string;
+  selectedColor?: string;
+}
+
+interface PromoCoupon {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minSubtotal?: number;
+  active: boolean;
+  label?: string;
+}
+
+interface ProductReview {
+  id: string;
+  productId: string;
+  userId: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+  verifiedPurchase: boolean;
+  createdAt: string;
 }
 
 interface StoreOrder {
@@ -30,8 +52,14 @@ interface StoreOrder {
   customerName: string;
   phone: string;
   address: string;
+  governorate?: string;
+  governorateId?: string;
+  estimatedDelivery?: string;
+  notes?: string;
   items: OrderItem[];
   subtotal: number;
+  couponCode?: string;
+  discountAmount?: number;
   shippingCost: number;
   total: number;
   status: OrderStatus;
@@ -60,6 +88,7 @@ interface SupportThread {
 interface SocketClientMeta {
   ws: WebSocket;
   userId: string;
+  userEmail: string;
   isAdmin: boolean;
 }
 
@@ -69,7 +98,70 @@ const VISITORS_FILE = path.join(DATA_DIR, 'tree-visitors.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const SUPPORT_FILE = path.join(DATA_DIR, 'support-chats.json');
 const STORE_CONFIG_FILE = path.join(DATA_DIR, 'store-config.json');
-const MAX_VISITORS = 60;
+const REVIEWS_FILE = path.join(DATA_DIR, 'reviews.json');
+const FREE_SHIPPING_THRESHOLD = 15000;
+
+const GOVERNORATE_RATES: Record<string, { id: string; label: string; cost: number; eta: string }> = {
+  cairo_giza: { id: 'cairo_giza', label: 'القاهرة والجيزة', cost: 100, eta: '1-2 يوم عمل' },
+  alexandria: { id: 'alexandria', label: 'الإسكندرية', cost: 130, eta: '2-3 أيام عمل' },
+  delta_canal: { id: 'delta_canal', label: 'الدلتا ومدن القناة', cost: 150, eta: '2-4 أيام عمل' },
+  upper_egypt: { id: 'upper_egypt', label: 'محافظات الصعيد', cost: 190, eta: '3-5 أيام عمل' },
+  red_sea_sinai: { id: 'red_sea_sinai', label: 'البحر الأحمر وسيناء ومطروح', cost: 220, eta: '4-6 أيام عمل' },
+};
+
+const DEFAULT_COUPONS: PromoCoupon[] = [
+  {
+    code: 'WELCOME10',
+    type: 'percent',
+    value: 10,
+    minSubtotal: 1000,
+    active: true,
+    label: 'خصم ترحيبي 10%',
+  },
+];
+
+const STARTER_REVIEWS: ProductReview[] = [
+  {
+    id: 'rev-seed-1',
+    productId: 'bike-trinx-m007',
+    userId: 'seed-1',
+    authorName: 'كريم مجدي',
+    rating: 5,
+    comment: 'عجلة عملية جداً وسريعة في الشوارع، وصلت مجمعة ومضبوطة من أول يوم.',
+    verifiedPurchase: true,
+    createdAt: '2026-12-03T11:20:00.000Z',
+  },
+  {
+    id: 'rev-seed-2',
+    productId: 'bike-trinx-m136',
+    userId: 'seed-2',
+    authorName: 'ياسر عبد الفتاح',
+    rating: 5,
+    comment: 'أداء فرامل الديسك ومجموعة التروس شيمانو ممتاز مقارنة بالسعر.',
+    verifiedPurchase: true,
+    createdAt: '2026-12-04T15:10:00.000Z',
+  },
+  {
+    id: 'rev-seed-3',
+    productId: 'bike-galaxy-a5',
+    userId: 'seed-3',
+    authorName: 'أحمد سامي',
+    rating: 4,
+    comment: 'فريم الألومنيوم خفيف ومريح في الطلعات الطويلة والمساعدين ثابتين.',
+    verifiedPurchase: true,
+    createdAt: '2026-12-05T09:40:00.000Z',
+  },
+  {
+    id: 'rev-seed-4',
+    productId: 'acc-helmet-kit',
+    userId: 'seed-4',
+    authorName: 'نور الهدى',
+    rating: 5,
+    comment: 'طقم متكامل فعلاً، الكشاف الأمامي إضاءته قوية والخوذة مريحة وخفيفة.',
+    verifiedPurchase: true,
+    createdAt: '2026-12-06T18:05:00.000Z',
+  },
+];
 
 const STARTER_VISITORS: TreeVisitorEntry[] = [
   {
@@ -197,6 +289,18 @@ async function startServer() {
     }
   }
 
+  function broadcastToOrderParticipant(order: StoreOrder, payload: unknown): void {
+    const orderEmail = order.userEmail.trim().toLowerCase();
+    for (const meta of clients.values()) {
+      const matchesUser =
+        (order.userId && meta.userId === order.userId) ||
+        (orderEmail && meta.userEmail === orderEmail);
+      if (meta.isAdmin || matchesUser) {
+        sendWs(meta.ws, payload);
+      }
+    }
+  }
+
   function broadcastToAll(payload: unknown): void {
     for (const meta of clients.values()) {
       sendWs(meta.ws, payload);
@@ -204,7 +308,7 @@ async function startServer() {
   }
 
   wss.on('connection', (ws) => {
-    clients.set(ws, { ws, userId: '', isAdmin: false });
+    clients.set(ws, { ws, userId: '', userEmail: '', isAdmin: false });
 
     ws.on('message', (raw) => {
       try {
@@ -213,7 +317,7 @@ async function startServer() {
           const userId = typeof msg.userId === 'string' ? msg.userId.trim().slice(0, 128) : '';
           const email = typeof msg.email === 'string' ? msg.email.trim().toLowerCase() : '';
           const isAdmin = email === ADMIN_EMAIL;
-          clients.set(ws, { ws, userId, isAdmin });
+          clients.set(ws, { ws, userId, userEmail: email, isAdmin });
           sendWs(ws, { type: 'auth:ack', isAdmin });
         }
       } catch {
@@ -234,7 +338,7 @@ async function startServer() {
     }
   });
 
-  app.use(express.json({ limit: '512kb' }));
+  app.use(express.json({ limit: '1536kb' }));
 
   // 0. إعدادات النشاط التجاري المشتركة لجميع المستخدمين
   app.get('/api/store-config', (_req, res) => {
@@ -263,9 +367,24 @@ async function startServer() {
       return;
     }
 
-    writeJsonFile(STORE_CONFIG_FILE, config);
-    broadcastToAll({ type: 'store:config_updated', config });
-    res.json({ config });
+    const sanitizedProducts = config.products
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item) => {
+        const img = typeof item.image === 'string' ? item.image.trim() : '';
+        const safeImg =
+          img.startsWith('https://') ||
+          img.startsWith('http://') ||
+          img.startsWith('/') ||
+          /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(img)
+            ? img
+            : '/hero-bike.jpg';
+        return { ...item, image: safeImg };
+      });
+    const safeConfig = { ...config, products: sanitizedProducts };
+
+    writeJsonFile(STORE_CONFIG_FILE, safeConfig);
+    broadcastToAll({ type: 'store:config_updated', config: safeConfig });
+    res.json({ config: safeConfig });
   });
 
   // 1. شجرة الزوار
@@ -316,25 +435,75 @@ async function startServer() {
         ornamentVariant: hashVariant(rawUserId),
         updatedAt: now,
       });
-      const realCount = visitors.filter((v) => !v.id.startsWith('starter-')).length;
-      if (realCount >= 8) {
-        const starterIdx = visitors.findIndex((v) => v.id.startsWith('starter-'));
-        if (starterIdx >= 0) visitors.splice(starterIdx, 1);
-      }
     }
 
     writeJsonFile(VISITORS_FILE, visitors);
+    broadcastToAll({ type: 'tree:visitors_updated', visitors });
     res.json({ visitors });
   });
 
-  // 2. الطلبات الواردة (حفظ الطلب للعميل + لوحة المالك)
+  app.post('/api/tree-visitors/restore', (req, res) => {
+    const body = req.body as { visitors?: unknown[] } | undefined;
+    const incoming = Array.isArray(body?.visitors) ? body.visitors : [];
+    const current = readJsonFile<TreeVisitorEntry[]>(VISITORS_FILE, [...STARTER_VISITORS]);
+    const byUser = new Map<string, TreeVisitorEntry>();
+    for (const v of current) {
+      if (v && typeof v.userId === 'string') {
+        byUser.set(v.userId, v);
+      }
+    }
+    let changed = false;
+    for (const raw of incoming) {
+      if (!raw || typeof raw !== 'object') continue;
+      const rec = raw as Record<string, unknown>;
+      const uid = typeof rec.userId === 'string' ? rec.userId.trim().slice(0, 128) : '';
+      const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 48) : '';
+      if (!uid || !name || byUser.has(uid)) continue;
+      byUser.set(uid, {
+        id:
+          typeof rec.id === 'string' && rec.id.trim()
+            ? rec.id.trim().slice(0, 64)
+            : `vis-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        userId: uid,
+        name,
+        avatarUrl: sanitizeAvatarUrl(rec.avatarUrl),
+        ornamentVariant:
+          typeof rec.ornamentVariant === 'number' ? rec.ornamentVariant % 9 : hashVariant(uid),
+        updatedAt:
+          typeof rec.updatedAt === 'string' && rec.updatedAt
+            ? rec.updatedAt
+            : new Date().toISOString(),
+      });
+      changed = true;
+    }
+    const merged = Array.from(byUser.values());
+    if (changed) {
+      writeJsonFile(VISITORS_FILE, merged);
+      broadcastToAll({ type: 'tree:visitors_updated', visitors: merged });
+    }
+    res.json({ visitors: merged });
+  });
+
+  // 2. الطلبات الواردة (حفظ الطلب للعميل + متابعة العميل + لوحة المالك)
   app.get('/api/orders', (req, res) => {
-    if (!isAdminHeader(req)) {
+    const orders = readJsonFile<StoreOrder[]>(ORDERS_FILE, []);
+    if (isAdminHeader(req)) {
+      res.json({ orders });
+      return;
+    }
+
+    const reqEmail = String(req.headers['x-user-email'] || '').trim().toLowerCase();
+    const reqUserId = String(req.headers['x-user-id'] || req.query.userId || '').trim();
+    if (!reqEmail && !reqUserId) {
       res.status(403).json({ error: 'Forbidden' });
       return;
     }
-    const orders = readJsonFile<StoreOrder[]>(ORDERS_FILE, []);
-    res.json({ orders });
+
+    const customerOrders = orders.filter((o) => {
+      const orderEmail = (o.userEmail || '').trim().toLowerCase();
+      return (reqEmail && orderEmail === reqEmail) || (reqUserId && o.userId === reqUserId);
+    });
+    res.json({ orders: customerOrders });
   });
 
   app.post('/api/orders', (req, res) => {
@@ -344,6 +513,12 @@ async function startServer() {
     const address = typeof body?.address === 'string' ? body.address.trim() : '';
     const userId = typeof body?.userId === 'string' ? body.userId.trim().slice(0, 128) : 'guest';
     const userEmail = typeof body?.userEmail === 'string' ? body.userEmail.trim().slice(0, 128) : '';
+    const governorateIdRaw =
+      typeof body?.governorateId === 'string' ? body.governorateId.trim() : 'cairo_giza';
+    const governorateMeta = GOVERNORATE_RATES[governorateIdRaw] ?? GOVERNORATE_RATES.cairo_giza;
+    const notes = typeof body?.notes === 'string' ? body.notes.trim().slice(0, 250) : '';
+    const rawCouponCode =
+      typeof body?.couponCode === 'string' ? body.couponCode.trim().toUpperCase().slice(0, 32) : '';
     const rawItems = Array.isArray(body?.items) ? body.items : [];
 
     if (!customerName || customerName.length > 80) {
@@ -361,12 +536,20 @@ async function startServer() {
 
     const items: OrderItem[] = rawItems
       .filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object'))
-      .map((i) => ({
-        productId: String(i.productId || '').slice(0, 80),
-        name: String(i.name || '').slice(0, 120),
-        price: Math.max(0, Number(i.price) || 0),
-        quantity: Math.max(1, Math.min(99, Math.floor(Number(i.quantity) || 1))),
-      }))
+      .map((i) => {
+        const selectedSize =
+          typeof i.selectedSize === 'string' ? i.selectedSize.trim().slice(0, 40) : '';
+        const selectedColor =
+          typeof i.selectedColor === 'string' ? i.selectedColor.trim().slice(0, 40) : '';
+        return {
+          productId: String(i.productId || '').slice(0, 80),
+          name: String(i.name || '').slice(0, 120),
+          price: Math.max(0, Number(i.price) || 0),
+          quantity: Math.max(1, Math.min(99, Math.floor(Number(i.quantity) || 1))),
+          ...(selectedSize ? { selectedSize } : {}),
+          ...(selectedColor ? { selectedColor } : {}),
+        };
+      })
       .filter((i) => i.productId && i.name && i.price > 0);
 
     if (items.length === 0) {
@@ -375,8 +558,28 @@ async function startServer() {
     }
 
     const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-    const shippingCost = subtotal >= 15000 ? 0 : 150;
-    const total = subtotal + shippingCost;
+
+    let appliedCouponCode: string | undefined;
+    let discountAmount = 0;
+    if (rawCouponCode) {
+      const storeCfg = readJsonFile<{ coupons?: PromoCoupon[] } | null>(STORE_CONFIG_FILE, null);
+      const couponsList = Array.isArray(storeCfg?.coupons) ? storeCfg.coupons : DEFAULT_COUPONS;
+      const matched = couponsList.find(
+        (c) => c && c.active && String(c.code || '').trim().toUpperCase() === rawCouponCode
+      );
+      if (matched && (!matched.minSubtotal || subtotal >= matched.minSubtotal)) {
+        appliedCouponCode = matched.code.trim().toUpperCase();
+        if (matched.type === 'percent') {
+          discountAmount = Math.min(subtotal, Math.round((subtotal * Math.min(90, Math.max(1, matched.value))) / 100));
+        } else {
+          discountAmount = Math.min(subtotal, Math.max(0, Math.round(matched.value)));
+        }
+      }
+    }
+
+    const netSubtotal = Math.max(0, subtotal - discountAmount);
+    const shippingCost = netSubtotal >= FREE_SHIPPING_THRESHOLD ? 0 : governorateMeta.cost;
+    const total = netSubtotal + shippingCost;
     const orderNumber = `LQ-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const newOrder: StoreOrder = {
@@ -387,8 +590,15 @@ async function startServer() {
       customerName,
       phone,
       address,
+      governorate: governorateMeta.label,
+      governorateId: governorateMeta.id,
+      estimatedDelivery: governorateMeta.eta,
+      ...(notes ? { notes } : {}),
       items,
       subtotal,
+      ...(appliedCouponCode && discountAmount > 0
+        ? { couponCode: appliedCouponCode, discountAmount }
+        : {}),
       shippingCost,
       total,
       status: 'new',
@@ -399,15 +609,11 @@ async function startServer() {
     const nextOrders = [newOrder, ...orders].slice(0, 200);
     writeJsonFile(ORDERS_FILE, nextOrders);
 
-    broadcastToAdmins({ type: 'order:created', order: newOrder });
+    broadcastToOrderParticipant(newOrder, { type: 'order:created', order: newOrder });
     res.status(201).json({ order: newOrder });
   });
 
   app.patch('/api/orders/:id', (req, res) => {
-    if (!isAdminHeader(req)) {
-      res.status(403).json({ error: 'Forbidden' });
-      return;
-    }
     const orderId = String(req.params.id || '').trim();
     const status = String((req.body as Record<string, unknown> | undefined)?.status || '') as OrderStatus;
     const allowed: OrderStatus[] = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
@@ -422,10 +628,92 @@ async function startServer() {
       res.status(404).json({ error: 'Order not found' });
       return;
     }
-    orders[idx] = { ...orders[idx], status };
+
+    const targetOrder = orders[idx];
+    if (!isAdminHeader(req)) {
+      const reqEmail = String(req.headers['x-user-email'] || '').trim().toLowerCase();
+      const reqUserId = String(req.headers['x-user-id'] || '').trim();
+      const orderEmail = (targetOrder.userEmail || '').trim().toLowerCase();
+      const ownsOrder =
+        (reqEmail && orderEmail === reqEmail) || (reqUserId && targetOrder.userId === reqUserId);
+      if (!ownsOrder || status !== 'cancelled') {
+        res.status(403).json({ error: 'غير مصرح لك بتعديل هذا الطلب.' });
+        return;
+      }
+      if (targetOrder.status !== 'new' && targetOrder.status !== 'confirmed') {
+        res.status(400).json({ error: 'لا يمكن إلغاء الطلب بعد بدء الشحن أو التسليم.' });
+        return;
+      }
+    }
+
+    orders[idx] = { ...targetOrder, status };
     writeJsonFile(ORDERS_FILE, orders);
-    broadcastToAdmins({ type: 'order:updated', order: orders[idx] });
+    broadcastToOrderParticipant(orders[idx], { type: 'order:updated', order: orders[idx] });
     res.json({ order: orders[idx] });
+  });
+
+  // 2.5 تقييمات وآراء العملاء على المنتجات
+  app.get('/api/reviews', (req, res) => {
+    const reviews = readJsonFile<ProductReview[]>(REVIEWS_FILE, [...STARTER_REVIEWS]);
+    const productId = String(req.query.productId || '').trim();
+    const filtered = productId ? reviews.filter((r) => r.productId === productId) : reviews;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ reviews: filtered });
+  });
+
+  app.post('/api/reviews', (req, res) => {
+    const body = req.body as Record<string, unknown> | undefined;
+    const productId = typeof body?.productId === 'string' ? body.productId.trim().slice(0, 80) : '';
+    const authorName = typeof body?.authorName === 'string' ? body.authorName.trim().slice(0, 60) : '';
+    const userId = typeof body?.userId === 'string' ? body.userId.trim().slice(0, 128) : '';
+    const userEmail = String(req.headers['x-user-email'] || body?.userEmail || '')
+      .trim()
+      .toLowerCase();
+    const rating = Math.round(Number(body?.rating) || 0);
+    const comment = typeof body?.comment === 'string' ? body.comment.trim().slice(0, 400) : '';
+
+    if (!userEmail && !userId) {
+      res.status(401).json({ error: 'يجب تسجيل الدخول لإضافة تقييم.' });
+      return;
+    }
+    if (!productId) {
+      res.status(400).json({ error: 'المنتج غير محدد.' });
+      return;
+    }
+    if (rating < 1 || rating > 5) {
+      res.status(400).json({ error: 'التقييم يجب أن يكون من 1 إلى 5 نجوم.' });
+      return;
+    }
+    if (comment.length < 3) {
+      res.status(400).json({ error: 'يرجى كتابة تعليق لا يقل عن 3 أحرف.' });
+      return;
+    }
+
+    const orders = readJsonFile<StoreOrder[]>(ORDERS_FILE, []);
+    const verifiedPurchase = orders.some((o) => {
+      if (o.status === 'cancelled') return false;
+      const matchesUser =
+        (userEmail && o.userEmail.trim().toLowerCase() === userEmail) ||
+        (userId && o.userId === userId);
+      return matchesUser && o.items.some((item) => item.productId === productId);
+    });
+
+    const newReview: ProductReview = {
+      id: `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      productId,
+      userId: userId || userEmail,
+      authorName: authorName || userEmail.split('@')[0] || 'عميل المتجر',
+      rating,
+      comment,
+      verifiedPurchase,
+      createdAt: new Date().toISOString(),
+    };
+
+    const reviews = readJsonFile<ProductReview[]>(REVIEWS_FILE, [...STARTER_REVIEWS]);
+    const nextReviews = [newReview, ...reviews].slice(0, 300);
+    writeJsonFile(REVIEWS_FILE, nextReviews);
+    broadcastToAll({ type: 'review:created', review: newReview });
+    res.status(201).json({ review: newReview });
   });
 
   // 3. شات الدعم المباشر بين العملاء والأونر

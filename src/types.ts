@@ -17,6 +17,29 @@ export interface Product {
   description: string;
   specs: string[];
   badge?: string;
+  inStock?: boolean;
+  sizes?: string[];
+  colors?: string[];
+}
+
+export interface PromoCoupon {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minSubtotal?: number;
+  active: boolean;
+  label?: string;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  userId: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+  verifiedPurchase: boolean;
+  createdAt: string;
 }
 
 export interface WhyUsItem {
@@ -36,7 +59,10 @@ export interface TestimonialItem {
 
 export interface StoreConfig {
   presetId: 'bikes' | 'cctv' | 'supermarket' | 'electronics' | 'custom';
+  catalogVersion?: number;
   storeName: string;
+  supportPhone?: string;
+  coupons?: PromoCoupon[];
   heroTitle: string;
   heroDescription: string;
   heroCta: string;
@@ -50,6 +76,8 @@ export interface StoreConfig {
 export interface CartItem {
   productId: string;
   quantity: number;
+  selectedSize?: string;
+  selectedColor?: string;
 }
 
 export interface AuthUser {
@@ -99,6 +127,8 @@ export interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+  selectedSize?: string;
+  selectedColor?: string;
 }
 
 export interface StoreOrder {
@@ -109,8 +139,14 @@ export interface StoreOrder {
   customerName: string;
   phone: string;
   address: string;
+  governorate?: string;
+  governorateId?: string;
+  estimatedDelivery?: string;
+  notes?: string;
   items: OrderItem[];
   subtotal: number;
+  couponCode?: string;
+  discountAmount?: number;
   shippingCost: number;
   total: number;
   status: OrderStatus;

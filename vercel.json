@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/tree-visitors/sync",
+      "source": "/api/tree-visitors/:path*",
       "destination": "/api/tree-visitors"
     },
     {
@@ -19,6 +19,10 @@
     {
       "source": "/api/store-config/:path*",
       "destination": "/api/store-config"
+    },
+    {
+      "source": "/api/reviews/:path*",
+      "destination": "/api/reviews"
     },
     {
       "source": "/((?!api/).*)",

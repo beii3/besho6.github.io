@@ -21,7 +21,6 @@ type VercelRes = ServerResponse & {
 
 const TMP_FILE = '/tmp/tree-visitors.json';
 const KV_KEY = 'badalpro:tree-visitors';
-const MAX_VISITORS = 60;
 
 const STARTER_VISITORS: TreeVisitorEntry[] = [
   {
@@ -191,6 +190,35 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
 
   if (req.method === 'POST') {
     const body = await parseJsonBody(req);
+    if (Array.isArray(body?.visitors)) {
+      const current = await readVisitors();
+      const byUser = new Map<string, TreeVisitorEntry>();
+      for (const v of current) {
+        if (v && typeof v.userId === 'string') byUser.set(v.userId, v);
+      }
+      let changed = false;
+      for (const raw of body.visitors) {
+        if (!raw || typeof raw !== 'object') continue;
+        const rec = raw as Record<string, unknown>;
+        const uid = typeof rec.userId === 'string' ? rec.userId.trim().slice(0, 128) : '';
+        const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 48) : '';
+        if (!uid || !name || byUser.has(uid)) continue;
+        byUser.set(uid, {
+          id: typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim().slice(0, 64) : `vis-${Date.now().toString(36)}`,
+          userId: uid,
+          name,
+          avatarUrl: sanitizeAvatarUrl(rec.avatarUrl),
+          ornamentVariant: typeof rec.ornamentVariant === 'number' ? rec.ornamentVariant % 9 : hashVariant(uid),
+          updatedAt: typeof rec.updatedAt === 'string' && rec.updatedAt ? rec.updatedAt : new Date().toISOString(),
+        });
+        changed = true;
+      }
+      const merged = Array.from(byUser.values());
+      if (changed) await writeVisitors(merged);
+      sendJson(res, 200, { visitors: merged });
+      return;
+    }
+
     const rawUserId = typeof body?.userId === 'string' ? body.userId.trim() : '';
     const rawName = typeof body?.name === 'string' ? body.name.trim() : '';
 
@@ -231,14 +259,6 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         ornamentVariant: hashVariant(rawUserId),
         updatedAt: now,
       });
-
-      const realCount = visitors.filter((v) => !String(v.id).startsWith('starter-')).length;
-      if (realCount >= 8) {
-        const starterIdx = visitors.findIndex((v) => String(v.id).startsWith('starter-'));
-        if (starterIdx >= 0) {
-          visitors.splice(starterIdx, 1);
-        }
-      }
     }
 
     await writeVisitors(visitors);

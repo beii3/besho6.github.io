@@ -6,6 +6,7 @@ import { sendSupportMessage, SUPPORT_PHONE } from '../lib/orderSupportService';
 interface SupportChatDrawerProps {
   open: boolean;
   user: AuthUser;
+  supportPhone?: string;
   messages: SupportMessage[];
   onClose: () => void;
   onMessagesChange: (next: SupportMessage[]) => void;
@@ -14,6 +15,7 @@ interface SupportChatDrawerProps {
 export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
   open,
   user,
+  supportPhone = SUPPORT_PHONE,
   messages,
   onClose,
   onMessagesChange,
@@ -89,13 +91,17 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
             </span>
             <div>
               <h2 className="font-display text-base font-bold text-white">الدعم المباشر</h2>
-              <a
-                href={`tel:${SUPPORT_PHONE}`}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#34D399] hover:underline"
-              >
-                <Phone className="h-3 w-3" />
-                <span dir="ltr">{SUPPORT_PHONE}</span>
-              </a>
+              {supportPhone ? (
+                <a
+                  href={`tel:${supportPhone}`}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#34D399] hover:underline"
+                >
+                  <Phone className="h-3 w-3" />
+                  <span dir="ltr">{supportPhone}</span>
+                </a>
+              ) : (
+                <p className="text-[11px] text-[#34D399]">خدمة العملاء الفورية</p>
+              )}
             </div>
           </div>
 
@@ -110,16 +116,18 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
         </div>
 
         {/* شريط رقم الدعم السريع */}
-        <div className="flex items-center justify-between border-b border-[#34D399]/10 bg-[#072A1E]/40 px-4 py-2 text-[11px] text-slate-200">
-          <span>للتواصل الهاتفي الفوري:</span>
-          <a
-            href={`tel:${SUPPORT_PHONE}`}
-            dir="ltr"
-            className="font-bold text-[#34D399] tabular-nums hover:underline"
-          >
-            {SUPPORT_PHONE}
-          </a>
-        </div>
+        {supportPhone && (
+          <div className="flex items-center justify-between border-b border-[#34D399]/10 bg-[#072A1E]/40 px-4 py-2 text-[11px] text-slate-200">
+            <span>للتواصل الهاتفي الفوري:</span>
+            <a
+              href={`tel:${supportPhone}`}
+              dir="ltr"
+              className="font-bold text-[#34D399] tabular-nums hover:underline"
+            >
+              {supportPhone}
+            </a>
+          </div>
+        )}
 
         {/* الرسائل */}
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
@@ -128,11 +136,17 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
               <MessageCircle className="mb-2 h-8 w-8 text-[#34D399]/80" />
               <p className="text-sm font-bold text-white">أهلاً بك في خدمة العملاء</p>
               <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-slate-300">
-                اكتب رسالتك هنا وسيرد عليك صاحب المتجر مباشرة، أو اتصل على{' '}
-                <span dir="ltr" className="font-bold text-[#34D399]">
-                  {SUPPORT_PHONE}
-                </span>
-                .
+                {supportPhone ? (
+                  <>
+                    اكتب رسالتك هنا وسيرد عليك صاحب المتجر مباشرة، أو اتصل على{' '}
+                    <span dir="ltr" className="font-bold text-[#34D399]">
+                      {supportPhone}
+                    </span>
+                    .
+                  </>
+                ) : (
+                  'اكتب رسالتك هنا وسيرد عليك صاحب المتجر مباشرة في أقرب وقت.'
+                )}
               </p>
             </div>
           ) : (

@@ -4,23 +4,37 @@ import {
   ArrowRight,
   CheckCircle2,
   Minus,
+  Package,
   Phone,
   Plus,
   ShoppingBag,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
-import type { AuthUser, CartItem, Product } from '../types';
+import type { AuthUser, CartItem, Product, PromoCoupon, StoreOrder } from '../types';
 import { FORMAT_PRICE, PRODUCTS } from '../data/products';
-import { submitStoreOrder, SUPPORT_PHONE } from '../lib/orderSupportService';
+import {
+  DEFAULT_STORE_COUPONS,
+  evaluateCouponDiscount,
+  FREE_SHIPPING_THRESHOLD,
+  GOVERNORATE_SHIPPING_RATES,
+  resolveShippingByGovernorate,
+  submitStoreOrder,
+  SUPPORT_PHONE,
+} from '../lib/orderSupportService';
 
 interface CartDrawerProps {
   open: boolean;
   items: CartItem[];
   products?: Product[];
+  coupons?: PromoCoupon[];
   user: AuthUser | null;
+  supportPhone?: string;
   isSyncedToAccount: boolean;
   onClose: () => void;
+  onOpenMyOrders?: () => void;
+  onOrderCreated?: (order: StoreOrder) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onClearCart: () => Promise<void>;
 }
@@ -29,17 +43,27 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   open,
   items,
   products = PRODUCTS,
+  coupons = DEFAULT_STORE_COUPONS,
   user,
+  supportPhone = SUPPORT_PHONE,
   isSyncedToAccount,
   onClose,
+  onOpenMyOrders,
+  onOrderCreated,
   onUpdateQuantity,
   onClearCart,
 }) => {
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'shipping' | 'done'>('cart');
   const [customerName, setCustomerName] = useState(user?.fullName || '');
   const [phone, setPhone] = useState('');
+  const [governorateId, setGovernorateId] = useState(GOVERNORATE_SHIPPING_RATES[0].id);
   const [address, setAddress] = useState('');
+  const [notes, setNotes] = useState('');
   const [orderNumber, setOrderNumber] = useState('');
+  const [lastEta, setLastEta] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCouponCode, setAppliedCouponCode] = useState('');
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -64,8 +88,30 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     (sum, entry) => sum + entry.product.price * entry.quantity,
     0
   );
-  const shippingCost = subtotal === 0 || subtotal >= 15000 ? 0 : 150;
-  const total = subtotal + shippingCost;
+  const couponEval = appliedCouponCode
+    ? evaluateCouponDiscount(subtotal, appliedCouponCode, coupons)
+    : { coupon: null, discountAmount: 0, error: null };
+  const discountAmount = couponEval.discountAmount;
+  const activeCoupon = couponEval.coupon;
+  const netSubtotal = Math.max(0, subtotal - discountAmount);
+  const { governorate: selectedGov, cost: shippingCost } = resolveShippingByGovernorate(
+    governorateId,
+    netSubtotal
+  );
+  const total = netSubtotal + shippingCost;
+  const activeCouponsList = coupons.filter((c) => c.active);
+
+  const handleApplyCoupon = (codeToApply?: string) => {
+    const candidate = (codeToApply ?? couponInput).trim().toUpperCase();
+    const res = evaluateCouponDiscount(subtotal, candidate, coupons);
+    if (res.error || !res.coupon) {
+      setCouponError(res.error || 'كود الخصم غير صالح.');
+      return;
+    }
+    setCouponError(null);
+    setCouponInput(res.coupon.code);
+    setAppliedCouponCode(res.coupon.code);
+  };
 
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,11 +123,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         customerName,
         phone,
         address,
+        governorateId,
+        notes,
+        couponCode: activeCoupon ? activeCoupon.code : undefined,
         items: detailedItems.map((entry) => ({
           productId: entry.product.id,
           name: entry.product.name,
           price: entry.product.price,
           quantity: entry.quantity,
+          ...(entry.selectedSize ? { selectedSize: entry.selectedSize } : {}),
+          ...(entry.selectedColor ? { selectedColor: entry.selectedColor } : {}),
         })),
       });
       if (res.error || !res.order) {
@@ -89,6 +140,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         return;
       }
       setOrderNumber(res.order.orderNumber);
+      setLastEta(res.order.estimatedDelivery || selectedGov.eta);
+      setNotes('');
+      setAppliedCouponCode('');
+      setCouponInput('');
+      setCouponError(null);
+      onOrderCreated?.(res.order);
       await onClearCart();
       setCheckoutStep('done');
     } finally {
@@ -140,23 +197,45 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 رقم الطلب الخاص بك:{' '}
                 <span className="font-bold text-[#34D399] tabular-nums">{orderNumber}</span>
               </p>
+              {lastEta && (
+                <p className="mt-1 text-xs font-bold text-[#F5C953]">
+                  مدة التوصيل المتوقعة: {lastEta}
+                </p>
+              )}
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
                 تم تسجيل الطلب في لوحة المتجر وسيتواصل معك فريق خدمة العملاء لتأكيد التوصيل. الدفع عند الاستلام متاح.
               </p>
-              <a
-                href={`tel:${SUPPORT_PHONE}`}
-                className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#34D399]/35 bg-[#072A1E]/55 px-4 py-2 text-xs font-bold text-[#34D399] hover:border-[#34D399]"
-              >
-                <Phone className="h-3.5 w-3.5" />
-                <span dir="ltr">رقم الدعم المباشر: {SUPPORT_PHONE}</span>
-              </a>
-              <button
-                type="button"
-                onClick={resetAndClose}
-                className="btn-cyan-gradient mt-6 min-h-[46px] rounded-xl px-6 py-2.5 text-sm"
-              >
-                متابعة التسوق
-              </button>
+              {supportPhone && (
+                <a
+                  href={`tel:${supportPhone}`}
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#34D399]/35 bg-[#072A1E]/55 px-4 py-2 text-xs font-bold text-[#34D399] hover:border-[#34D399]"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span dir="ltr">رقم الدعم المباشر: {supportPhone}</span>
+                </a>
+              )}
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                {onOpenMyOrders && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetAndClose();
+                      onOpenMyOrders();
+                    }}
+                    className="flex min-h-[46px] items-center gap-2 rounded-xl border border-[#34D399]/45 bg-[#072A1E]/70 px-5 py-2.5 text-sm font-bold text-[#34D399] hover:border-[#34D399]"
+                  >
+                    <Package className="h-4 w-4" />
+                    <span>متابعة طلباتي</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetAndClose}
+                  className="btn-cyan-gradient min-h-[46px] rounded-xl px-6 py-2.5 text-sm"
+                >
+                  متابعة التسوق
+                </button>
+              </div>
             </div>
           ) : detailedItems.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
@@ -167,7 +246,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 عربة التسوق فارغة حالياً
               </p>
               <p className="mt-2 text-sm text-slate-400">
-                أضف الدراجات أو المنتجات المفضلة لديك لتبدأ طلبك بسهولة.
+                أضف المنتجات المفضلة لديك لتبدأ طلبك بسهولة.
               </p>
               <button
                 type="button"
@@ -232,15 +311,47 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-200">
+                  المحافظة / منطقة الشحن
+                </label>
+                <select
+                  value={governorateId}
+                  onChange={(e) => setGovernorateId(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-[#34D399]/25 bg-[#040706] px-3 text-sm text-white focus:border-[#34D399] focus:outline-none"
+                >
+                  {GOVERNORATE_SHIPPING_RATES.map((gov) => (
+                    <option key={gov.id} value={gov.id}>
+                      {gov.label} —{' '}
+                      {netSubtotal >= FREE_SHIPPING_THRESHOLD ? 'مجاني' : FORMAT_PRICE(gov.cost)} ({gov.eta})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-200">
                   عنوان التوصيل بالتفصيل
                 </label>
                 <textarea
                   required
-                  rows={3}
+                  rows={2}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="المحافظة، الحي، الشارع، رقم العقار"
+                  placeholder="المركز / الحي، الشارع، رقم العقار"
                   className="w-full rounded-xl border border-[#34D399]/25 bg-white/5 p-3 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-200">
+                  ملاحظات الطلب أو التوصيل (اختياري)
+                </label>
+                <input
+                  type="text"
+                  maxLength={250}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="مثلاً: التواصل بعد الساعة 5 مساءً، تغليف إضافي..."
+                  className="min-h-[42px] w-full rounded-xl border border-[#34D399]/25 bg-white/5 px-4 text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
                 />
               </div>
             </form>
@@ -251,7 +362,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   عربة التسوق محفوظة ومزامنة تلقائياً مع حسابك.
                 </p>
               )}
-              {detailedItems.map(({ product, quantity }) => (
+              {detailedItems.map(({ product, quantity, selectedSize, selectedColor }) => (
                 <div
                   key={product.id}
                   className="flex gap-3.5 rounded-2xl border border-[#34D399]/20 bg-[#072A1E]/25 p-3"
@@ -264,9 +375,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   />
                   <div className="flex min-w-0 flex-1 flex-col justify-between">
                     <div className="flex items-start justify-between gap-2">
-                      <h4 className="truncate text-sm font-bold text-white">
-                        {product.name}
-                      </h4>
+                      <div className="min-w-0">
+                        <h4 className="truncate text-sm font-bold text-white">
+                          {product.name}
+                        </h4>
+                        {(selectedSize || selectedColor) && (
+                          <p className="mt-0.5 truncate text-[11px] text-[#34D399]">
+                            {[
+                              selectedSize ? `المقاس: ${selectedSize}` : '',
+                              selectedColor ? `اللون: ${selectedColor}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => onUpdateQuantity(product.id, 0)}
@@ -312,13 +435,78 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         {/* التذييل وحساب الإجمالي */}
         {detailedItems.length > 0 && checkoutStep !== 'done' && (
           <div className="border-t border-[#34D399]/20 bg-[#040706]/90 p-5">
+            {checkoutStep === 'cart' && (
+              <div className="mb-4 space-y-2 border-b border-[#34D399]/15 pb-3.5">
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Tag className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#34D399]" />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder="كود الخصم (WELCOME10)"
+                      className="min-h-[38px] w-full rounded-xl border border-[#34D399]/25 bg-white/5 pr-8 pl-3 text-left text-xs uppercase text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    />
+                  </div>
+                  {activeCoupon ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCouponCode('');
+                        setCouponInput('');
+                        setCouponError(null);
+                      }}
+                      className="min-h-[38px] rounded-xl border border-red-400/35 px-3 text-xs font-bold text-red-300 hover:bg-red-500/15"
+                    >
+                      إلغاء
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleApplyCoupon()}
+                      className="min-h-[38px] rounded-xl border border-[#34D399]/40 bg-[#072A1E]/70 px-3.5 text-xs font-bold text-[#34D399] hover:border-[#34D399]"
+                    >
+                      تطبيق
+                    </button>
+                  )}
+                </div>
+
+                {couponError && <p className="text-[11px] text-red-300">{couponError}</p>}
+
+                {!activeCoupon && activeCouponsList.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                    <span>كوبون متاح:</span>
+                    {activeCouponsList.slice(0, 2).map((c) => (
+                      <button
+                        key={c.code}
+                        type="button"
+                        onClick={() => handleApplyCoupon(c.code)}
+                        className="font-bold text-[#34D399] underline decoration-[#34D399]/50 underline-offset-2 hover:text-white"
+                      >
+                        {c.code} ({c.type === 'percent' ? `${c.value}%` : FORMAT_PRICE(c.value)})
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between text-slate-300">
                 <span>الإجمالي الفرعي</span>
                 <span className="tabular-nums">{FORMAT_PRICE(subtotal)}</span>
               </div>
+              {activeCoupon && discountAmount > 0 && (
+                <div className="flex items-center justify-between text-[#34D399]">
+                  <span>خصم الكوبون ({activeCoupon.code})</span>
+                  <span className="font-bold tabular-nums">-{FORMAT_PRICE(discountAmount)}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-slate-300">
-                <span>الشحن المؤمّن</span>
+                <span>
+                  الشحن المؤمّن ({selectedGov.label} · {selectedGov.eta})
+                </span>
                 <span className="tabular-nums">
                   {shippingCost === 0 ? 'مجاني' : FORMAT_PRICE(shippingCost)}
                 </span>

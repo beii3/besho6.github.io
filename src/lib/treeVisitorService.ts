@@ -74,14 +74,51 @@ function hashVariant(key: string): number {
 function mergeVisitors(primary: TreeVisitorBadge[], secondary: TreeVisitorBadge[]): TreeVisitorBadge[] {
   const byUser = new Map<string, TreeVisitorBadge>();
   for (const item of secondary) {
-    if (!item.id.startsWith('starter-')) {
+    if (item && item.userId) {
       byUser.set(item.userId, item);
     }
   }
   for (const item of primary) {
-    byUser.set(item.userId, item);
+    if (item && item.userId) {
+      const existing = byUser.get(item.userId);
+      if (!existing) {
+        byUser.set(item.userId, item);
+      } else {
+        const pTime = new Date(item.updatedAt || 0).getTime();
+        const sTime = new Date(existing.updatedAt || 0).getTime();
+        byUser.set(item.userId, pTime >= sTime ? item : existing);
+      }
+    }
   }
   return Array.from(byUser.values());
+}
+
+export function saveTreeVisitorsSnapshot(visitors: TreeVisitorBadge[]): void {
+  const merged = mergeVisitors(visitors, readLocalVisitors());
+  saveLocalVisitors(merged);
+}
+
+async function restoreMissingToServer(serverVisitors: TreeVisitorBadge[], localCached: TreeVisitorBadge[]): Promise<TreeVisitorBadge[]> {
+  const serverIds = new Set(serverVisitors.map((v) => v.userId));
+  const missingReal = localCached.filter((v) => !v.id.startsWith('starter-') && !serverIds.has(v.userId));
+  if (missingReal.length === 0) return mergeVisitors(serverVisitors, localCached);
+
+  try {
+    const res = await fetch('/api/tree-visitors/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitors: missingReal }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { visitors?: TreeVisitorBadge[] };
+      if (Array.isArray(data.visitors)) {
+        return mergeVisitors(data.visitors, localCached);
+      }
+    }
+  } catch {
+    // ignore restore errors
+  }
+  return mergeVisitors(serverVisitors, localCached);
 }
 
 export async function fetchTreeVisitors(): Promise<TreeVisitorBadge[]> {
@@ -91,7 +128,7 @@ export async function fetchTreeVisitors(): Promise<TreeVisitorBadge[]> {
     if (res.ok) {
       const data = (await res.json()) as { visitors?: TreeVisitorBadge[] };
       if (Array.isArray(data.visitors)) {
-        const merged = mergeVisitors(data.visitors, cached);
+        const merged = await restoreMissingToServer(data.visitors, cached);
         saveLocalVisitors(merged);
         return merged;
       }
@@ -120,7 +157,7 @@ export async function syncVisitorToTree(user: AuthUser): Promise<TreeVisitorBadg
     if (res.ok) {
       const data = (await res.json()) as { visitors?: TreeVisitorBadge[] };
       if (Array.isArray(data.visitors)) {
-        const merged = mergeVisitors(data.visitors, cached);
+        const merged = await restoreMissingToServer(data.visitors, cached);
         saveLocalVisitors(merged);
         return merged;
       }

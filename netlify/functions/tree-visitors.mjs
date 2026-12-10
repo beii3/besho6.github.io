@@ -1,7 +1,6 @@
 import { getStore } from '@netlify/blobs';
 
 const STORE_KEY = 'visitors-list';
-const MAX_VISITORS = 60;
 
 const STARTER_VISITORS = [
   {
@@ -108,6 +107,33 @@ export default async (req) => {
       return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400, headers });
     }
 
+    if (Array.isArray(body?.visitors)) {
+      const { visitors: current, useBlobs } = await readVisitors();
+      const byUser = new Map();
+      for (const v of current) {
+        if (v && typeof v.userId === 'string') byUser.set(v.userId, v);
+      }
+      let changed = false;
+      for (const raw of body.visitors) {
+        if (!raw || typeof raw !== 'object') continue;
+        const uid = typeof raw.userId === 'string' ? raw.userId.trim().slice(0, 128) : '';
+        const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 48) : '';
+        if (!uid || !name || byUser.has(uid)) continue;
+        byUser.set(uid, {
+          id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 64) : `vis-${Date.now().toString(36)}`,
+          userId: uid,
+          name,
+          avatarUrl: sanitizeAvatarUrl(raw.avatarUrl),
+          ornamentVariant: typeof raw.ornamentVariant === 'number' ? raw.ornamentVariant % 9 : hashVariant(uid),
+          updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : new Date().toISOString(),
+        });
+        changed = true;
+      }
+      const merged = Array.from(byUser.values());
+      if (changed) await writeVisitors(merged, useBlobs);
+      return new Response(JSON.stringify({ visitors: merged }), { status: 200, headers });
+    }
+
     const rawUserId = typeof body?.userId === 'string' ? body.userId.trim() : '';
     const rawName = typeof body?.name === 'string' ? body.name.trim() : '';
 
@@ -146,14 +172,6 @@ export default async (req) => {
         ornamentVariant: hashVariant(rawUserId),
         updatedAt: now,
       });
-
-      const realCount = visitors.filter((v) => !String(v.id).startsWith('starter-')).length;
-      if (realCount >= 8) {
-        const starterIdx = visitors.findIndex((v) => String(v.id).startsWith('starter-'));
-        if (starterIdx >= 0) {
-          visitors.splice(starterIdx, 1);
-        }
-      }
     }
 
     await writeVisitors(visitors, useBlobs);

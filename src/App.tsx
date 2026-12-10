@@ -1,20 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUp,
+  ArrowUpDown,
   Bike,
   Check,
   Compass,
   Headphones,
   Headset,
+  Heart,
   Inbox,
   Phone,
   RefreshCw,
+  Ruler,
+  Scale,
+  Search,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
+  Star,
   Truck,
   Wrench,
+  X,
 } from 'lucide-react';
 import type {
   AppView,
@@ -22,6 +30,7 @@ import type {
   CartItem,
   Product,
   ProductCategory,
+  ProductReview,
   StoreConfig,
   StoreOrder,
   SupportMessage,
@@ -41,10 +50,18 @@ import {
   connectSupportSocket,
   fetchAdminOrders,
   fetchAdminSupportThreads,
+  fetchMyOrders,
   fetchMySupportThread,
-  SUPPORT_PHONE,
+  fetchProductReviews,
+  resolveProductVariants,
+  resolveStoreCoupons,
+  resolveSupportPhone,
 } from './lib/orderSupportService';
-import { fetchTreeVisitors, syncVisitorToTree } from './lib/treeVisitorService';
+import {
+  fetchTreeVisitors,
+  saveTreeVisitorsSnapshot,
+  syncVisitorToTree,
+} from './lib/treeVisitorService';
 import { Navbar } from './components/Navbar';
 import { AuthPage } from './components/AuthPage';
 import { CartDrawer } from './components/CartDrawer';
@@ -54,6 +71,111 @@ import { StoreCustomizerModal } from './components/StoreCustomizerModal';
 import { ProfileModal } from './components/ProfileModal';
 import { OwnerInboxModal } from './components/OwnerInboxModal';
 import { SupportChatDrawer } from './components/SupportChatDrawer';
+import { CustomerOrdersModal } from './components/CustomerOrdersModal';
+import { CompareModal } from './components/CompareModal';
+import { OrderInvoiceModal } from './components/OrderInvoiceModal';
+
+type RidingStyle = 'mtb' | 'road' | 'folding';
+type WheelSizeToken = '26"' | '27.5"' | '29"' | '700C' | '20"';
+
+function recommendBikeSize(
+  heightCm: number,
+  style: RidingStyle
+): {
+  token: WheelSizeToken;
+  frameSize: string;
+  wheelLabel: string;
+  tip: string;
+} {
+  if (style === 'folding') {
+    return {
+      token: '20"',
+      frameSize: 'فريم قياسي قابل للضبط (145–190 سم)',
+      wheelLabel: 'عجلات 20 بوصة (طي سريع)',
+      tip: 'مناسبة للتنقل اليومي والمواصلات مع سهولة طيها داخل شنطة السيارة أو المصعد.',
+    };
+  }
+  if (style === 'road') {
+    const frameSize =
+      heightCm < 168
+        ? 'فريم 48 - 50 سم (S)'
+        : heightCm < 178
+          ? 'فريم 50 - 52 سم (M)'
+          : heightCm < 186
+            ? 'فريم 54 سم (L)'
+            : 'فريم 56 سم (XL)';
+    return {
+      token: '700C',
+      frameSize,
+      wheelLabel: 'جنط 700C سريع للطريق والمدينة',
+      tip: 'إطارات 700C الرفيعة تمنحك أقصى سرعة وانسيابية على الأسفلت والمسافات الطويلة.',
+    };
+  }
+  if (heightCm < 168) {
+    return {
+      token: '26"',
+      frameSize: 'فريم S (15 - 16 بوصة)',
+      wheelLabel: 'عجلات 26 بوصة',
+      tip: 'تحكم رشيق ومناورة ممتازة في الشوارع والمنحنيات مع وقفة مريحة للقدمين.',
+    };
+  }
+  if (heightCm < 180) {
+    return {
+      token: '27.5"',
+      frameSize: 'فريم M (17 - 18 بوصة)',
+      wheelLabel: 'عجلات 27.5 بوصة',
+      tip: 'التوازن المثالي بين سرعة الانطلاق والثبات في المطبات والطرق المتنوعة.',
+    };
+  }
+  return {
+    token: '29"',
+    frameSize: 'فريم L / XL (19 - 21 بوصة)',
+    wheelLabel: 'عجلات 29 بوصة',
+    tip: 'ثبات فائق وتخطي أسهل للمطبات مع وضعية قيادة مريحة للركبتين والظهر.',
+  };
+}
+
+function matchesWheelSizeToken(product: Product, token: string): boolean {
+  const haystack = [product.name, product.shortSpec, product.description, ...(product.specs || [])]
+    .join(' ')
+    .toLowerCase();
+  const isBike =
+    product.category === 'trinx' ||
+    product.category === 'glaxy' ||
+    haystack.includes('دراجة') ||
+    haystack.includes('عجلة');
+  if (!isBike) return false;
+
+  const customSizes = Array.isArray(product.sizes) ? product.sizes : [];
+  const resolvedSizes = resolveProductVariants(product).sizes;
+
+  if (token === '20"') {
+    return (
+      haystack.includes('20 بوصة') ||
+      haystack.includes('للطي') ||
+      resolvedSizes.some((s) => s.includes('20'))
+    );
+  }
+  if (token === '700C') {
+    return (
+      haystack.includes('700') ||
+      haystack.includes('طريق') ||
+      haystack.includes('سباق') ||
+      haystack.includes('هايبرد') ||
+      resolvedSizes.some((s) => s.toLowerCase().includes('700c'))
+    );
+  }
+  if (token === '26"') {
+    return haystack.includes('26') || customSizes.some((s) => s.includes('26'));
+  }
+  if (token === '29"') {
+    return haystack.includes('29') || customSizes.some((s) => s.includes('29'));
+  }
+  if (token === '27.5"') {
+    return haystack.includes('27.5') || resolvedSizes.some((s) => s.includes('27.5'));
+  }
+  return true;
+}
 
 export default function App() {
   const [view, setView] = useState<AppView>('home');
@@ -61,14 +183,30 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [storeConfig, setStoreConfig] = useState<StoreConfig>(() => loadSavedStoreConfig());
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory | 'all'>('all');
+  const [productSearch, setProductSearch] = useState('');
+  const [priceFilter, setPriceFilter] = useState<[number, number] | null>(null);
+  const [priceSort, setPriceSort] = useState<'default' | 'price-asc' | 'price-desc'>('default');
+  const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [addedToastId, setAddedToastId] = useState<string | null>(null);
   const [activeProductModal, setActiveProductModal] = useState<Product | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<StoreOrder | null>(null);
+  const [sizeCalcOpen, setSizeCalcOpen] = useState(false);
+  const [riderHeightCm, setRiderHeightCm] = useState(174);
+  const [riderStyle, setRiderStyle] = useState<RidingStyle>('mtb');
+  const [activeWheelSizeFilter, setActiveWheelSizeFilter] = useState<WheelSizeToken | null>(null);
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [supportChatOpen, setSupportChatOpen] = useState(false);
+  const [myOrdersOpen, setMyOrdersOpen] = useState(false);
+  const [myOrdersLoading, setMyOrdersLoading] = useState(false);
+  const [myOrders, setMyOrders] = useState<StoreOrder[]>([]);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [adminOrders, setAdminOrders] = useState<StoreOrder[]>([]);
   const [adminThreads, setAdminThreads] = useState<SupportThread[]>([]);
   const [customerMessages, setCustomerMessages] = useState<SupportMessage[]>([]);
@@ -92,6 +230,7 @@ export default function App() {
   }, [theme]);
 
   const productsSectionRef = useRef<HTMLElement>(null);
+  const handledDeepLinkRef = useRef<string | null>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -180,12 +319,73 @@ export default function App() {
   }, [storeConfig.storeName]);
 
   useEffect(() => {
+    let active = true;
+    fetchProductReviews().then((list) => {
+      if (active) setReviews(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const key = `badalpro_wishlist_v1_${user?.id || user?.email?.toLowerCase() || 'guest'}`;
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      setWishlistIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+    } catch {
+      setWishlistIds([]);
+    }
+  }, [user?.id, user?.email]);
+
+  const toggleWishlist = (productId: string) => {
+    setWishlistIds((prev) => {
+      const next = prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [productId, ...prev];
+      const key = `badalpro_wishlist_v1_${user?.id || user?.email?.toLowerCase() || 'guest'}`;
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const toggleCompare = (productId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) {
+        return prev.filter((id) => id !== productId);
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), productId];
+      }
+      return [...prev, productId];
+    });
+  };
+
+  const refreshMyOrders = async (currentUser: AuthUser | null) => {
+    if (!currentUser) return;
+    setMyOrdersLoading(true);
+    try {
+      const list = await fetchMyOrders(currentUser);
+      setMyOrders(list);
+    } finally {
+      setMyOrdersLoading(false);
+    }
+  };
+
+  useEffect(() => {
     if (!user) {
       setAdminOrders([]);
       setAdminThreads([]);
       setCustomerMessages([]);
+      setMyOrders([]);
       setInboxOpen(false);
       setSupportChatOpen(false);
+      setMyOrdersOpen(false);
       return;
     }
 
@@ -193,6 +393,9 @@ export default function App() {
     const myThreadId = user.id || user.email.trim().toLowerCase();
 
     const loadInitialSupportAndOrders = () => {
+      fetchMyOrders(user).then((orders) => {
+        if (active) setMyOrders(orders);
+      });
       if (isAdmin) {
         fetchAdminOrders(user).then((orders) => {
           if (active) setAdminOrders(orders);
@@ -211,14 +414,21 @@ export default function App() {
 
     const disconnect = connectSupportSocket(user, {
       onOrderCreated: (order) => {
-        if (!isAdmin) return;
-        setAdminOrders((prev) =>
-          prev.some((o) => o.id === order.id) ? prev : [order, ...prev]
-        );
+        if (isAdmin) {
+          setAdminOrders((prev) =>
+            prev.some((o) => o.id === order.id) ? prev : [order, ...prev]
+          );
+        }
+        const myEmail = user.email.trim().toLowerCase();
+        if (order.userId === user.id || order.userEmail.trim().toLowerCase() === myEmail) {
+          setMyOrders((prev) => (prev.some((o) => o.id === order.id) ? prev : [order, ...prev]));
+        }
       },
       onOrderUpdated: (order) => {
-        if (!isAdmin) return;
-        setAdminOrders((prev) => prev.map((o) => (o.id === order.id ? order : o)));
+        if (isAdmin) {
+          setAdminOrders((prev) => prev.map((o) => (o.id === order.id ? order : o)));
+        }
+        setMyOrders((prev) => prev.map((o) => (o.id === order.id ? order : o)));
       },
       onSupportMessage: (payload) => {
         if (isAdmin && payload.thread) {
@@ -250,8 +460,21 @@ export default function App() {
           curr && nextConfig.products.some((p) => p.id === curr.id) ? curr : null
         );
       },
+      onReviewCreated: (review) => {
+        setReviews((prev) => (prev.some((r) => r.id === review.id) ? prev : [review, ...prev]));
+      },
+      onTreeVisitorsUpdated: (visitors) => {
+        saveTreeVisitorsSnapshot(visitors);
+        setTreeVisitors(visitors);
+      },
       onReconnect: () => {
         loadInitialSupportAndOrders();
+        fetchProductReviews().then((list) => {
+          if (active) setReviews(list);
+        });
+        fetchTreeVisitors().then((list) => {
+          if (active) setTreeVisitors(list);
+        });
         fetchRemoteStoreConfig().then((remote) => {
           if (active && remote) setStoreConfig(remote);
         });
@@ -278,11 +501,13 @@ export default function App() {
       fetchMySupportThread(user).then((thread) => {
         if (active && thread) setCustomerMessages(thread.messages);
       });
+    } else if (myOrdersOpen) {
+      void refreshMyOrders(user);
     }
     return () => {
       active = false;
     };
-  }, [inboxOpen, supportChatOpen, user?.id, user?.email, isAdmin]);
+  }, [inboxOpen, supportChatOpen, myOrdersOpen, user?.id, user?.email, isAdmin]);
 
   const handleScrollToProducts = (category?: ProductCategory | 'all') => {
     if (category) setSelectedCategory(category);
@@ -299,10 +524,19 @@ export default function App() {
     }, 50);
   };
 
-  const handleAddToCart = async (productId: string) => {
+  const handleAddToCart = async (
+    productId: string,
+    variant?: { selectedSize?: string; selectedColor?: string }
+  ) => {
+    const product = storeConfig.products.find((p) => p.id === productId);
+    const resolved = product ? resolveProductVariants(product) : { sizes: [], colors: [] };
+    const effectiveVariant = variant ?? {
+      ...(resolved.sizes[0] ? { selectedSize: resolved.sizes[0] } : {}),
+      ...(resolved.colors[0] ? { selectedColor: resolved.colors[0] } : {}),
+    };
     const existing = cartItems.find((i) => i.productId === productId);
     const nextQty = (existing?.quantity ?? 0) + 1;
-    const updated = await upsertCartItem(user, productId, nextQty);
+    const updated = await upsertCartItem(user, productId, nextQty, effectiveVariant);
     setCartItems(updated);
     setAddedToastId(productId);
     window.setTimeout(() => {
@@ -320,23 +554,180 @@ export default function App() {
     setCartItems([]);
   };
 
+  const handleReorder = async (order: StoreOrder): Promise<string | null> => {
+    const availableItems = order.items.filter((item) => {
+      const product = storeConfig.products.find((p) => p.id === item.productId);
+      return Boolean(product && product.inStock !== false);
+    });
+    if (availableItems.length === 0) {
+      return 'المنتجات في هذا الطلب غير متوفرة حالياً في المخزون.';
+    }
+
+    const qtyMap = new Map<string, number>(
+      cartItems.map((ci) => [ci.productId, ci.quantity])
+    );
+    let latestCart = cartItems;
+    for (const item of availableItems) {
+      const nextQty = Math.min(99, (qtyMap.get(item.productId) ?? 0) + item.quantity);
+      qtyMap.set(item.productId, nextQty);
+      latestCart = await upsertCartItem(user, item.productId, nextQty, {
+        ...(item.selectedSize ? { selectedSize: item.selectedSize } : {}),
+        ...(item.selectedColor ? { selectedColor: item.selectedColor } : {}),
+      });
+    }
+    setCartItems(latestCart);
+    setMyOrdersOpen(false);
+    setCartOpen(true);
+    return null;
+  };
+
   const handleApplyStoreConfig = async (nextConfig: StoreConfig): Promise<string | null> => {
     if (!isAdmin) return 'غير مصرح لك بتعديل نشاط المتجر.';
+    const presetChanged = nextConfig.presetId !== storeConfig.presetId;
     setStoreConfig(nextConfig);
     setSelectedCategory('all');
+    setActiveWheelSizeFilter(null);
+    if (presetChanged) {
+      setProductSearch('');
+    }
     const res = await persistStoreConfig(nextConfig, user);
     return res.error;
   };
 
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    const deepProductId = params.get('product')?.trim();
+    if (!deepProductId || handledDeepLinkRef.current === deepProductId) return;
+    const matched = storeConfig.products.find((p) => p.id === deepProductId);
+    if (!matched) return;
+    handledDeepLinkRef.current = deepProductId;
+    setActiveProductModal(matched);
+    params.delete('product');
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [user, storeConfig.products]);
+
   const totalCartCount = cartItems.reduce((sum, i) => sum + i.quantity, 0);
+  const activeSupportPhone = resolveSupportPhone(storeConfig);
+  const activeCoupons = resolveStoreCoupons(storeConfig);
   const inboxBadgeCount =
     adminOrders.filter((o) => o.status === 'new').length +
     adminThreads.reduce((sum, t) => sum + (t.unreadByOwner || 0), 0);
+  const activeMyOrdersCount = myOrders.filter(
+    (o) => o.status !== 'delivered' && o.status !== 'cancelled'
+  ).length;
+  const activeWishlistCount = storeConfig.products.filter((p) =>
+    wishlistIds.includes(p.id)
+  ).length;
+  const compareProducts = storeConfig.products.filter((p) => compareIds.includes(p.id));
 
-  const visibleProducts =
+  const storePriceBounds = useMemo(() => {
+    const prices = storeConfig.products
+      .map((p) => Number(p.price))
+      .filter((p) => Number.isFinite(p) && p >= 0);
+    if (prices.length === 0) {
+      return { min: 0, max: 15000, step: 50 };
+    }
+    const rawMin = Math.min(...prices);
+    const rawMax = Math.max(...prices);
+    const step = rawMax - rawMin > 15000 ? 100 : 50;
+    const min = Math.floor(rawMin / step) * step;
+    const max = Math.max(min + step, Math.ceil(rawMax / step) * step);
+    return { min, max, step };
+  }, [storeConfig.products]);
+
+  useEffect(() => {
+    setPriceFilter(null);
+  }, [storeConfig.presetId, storePriceBounds.min, storePriceBounds.max]);
+
+  const effectiveMinPrice = priceFilter
+    ? Math.max(storePriceBounds.min, Math.min(priceFilter[0], storePriceBounds.max - storePriceBounds.step))
+    : storePriceBounds.min;
+  const effectiveMaxPrice = priceFilter
+    ? Math.min(storePriceBounds.max, Math.max(priceFilter[1], effectiveMinPrice + storePriceBounds.step))
+    : storePriceBounds.max;
+
+  const isBudgetFiltered =
+    effectiveMinPrice > storePriceBounds.min || effectiveMaxPrice < storePriceBounds.max;
+
+  const categoryProducts =
     selectedCategory === 'all'
       ? storeConfig.products
       : storeConfig.products.filter((p) => p.category === selectedCategory);
+
+  const isBikeCatalog =
+    storeConfig.presetId === 'bikes' ||
+    storeConfig.products.some((p) => p.category === 'trinx' || p.category === 'glaxy');
+  const bikeRecommendation = useMemo(
+    () => recommendBikeSize(riderHeightCm, riderStyle),
+    [riderHeightCm, riderStyle]
+  );
+  const matchingRecommendedBikesCount = useMemo(
+    () =>
+      storeConfig.products.filter((p) => matchesWheelSizeToken(p, bikeRecommendation.token))
+        .length,
+    [storeConfig.products, bikeRecommendation.token]
+  );
+
+  const searchTerms = productSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const filteredProducts = categoryProducts.filter((p) => {
+    if (wishlistOnly && !wishlistIds.includes(p.id)) {
+      return false;
+    }
+    if (activeWheelSizeFilter && !matchesWheelSizeToken(p, activeWheelSizeFilter)) {
+      return false;
+    }
+    if (p.price < effectiveMinPrice || p.price > effectiveMaxPrice) {
+      return false;
+    }
+    if (searchTerms.length === 0) {
+      return true;
+    }
+    const haystack = [
+      p.name,
+      p.categoryLabel,
+      p.shortSpec,
+      p.description,
+      p.badge || '',
+      ...(p.specs || []),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return searchTerms.every((term) => haystack.includes(term));
+  });
+
+  const visibleProducts = useMemo(() => {
+    if (priceSort === 'price-asc') {
+      return [...filteredProducts].sort((a, b) => a.price - b.price);
+    }
+    if (priceSort === 'price-desc') {
+      return [...filteredProducts].sort((a, b) => b.price - a.price);
+    }
+    return filteredProducts;
+  }, [filteredProducts, priceSort]);
+
+  const hasAnyActiveFilter =
+    selectedCategory !== 'all' ||
+    wishlistOnly ||
+    Boolean(activeWheelSizeFilter) ||
+    searchTerms.length > 0 ||
+    isBudgetFiltered ||
+    priceSort !== 'default';
+
+  const handleResetFilters = () => {
+    setSelectedCategory('all');
+    setWishlistOnly(false);
+    setActiveWheelSizeFilter(null);
+    setProductSearch('');
+    setPriceFilter(null);
+    setPriceSort('default');
+  };
+
+  const priceSpan = Math.max(1, storePriceBounds.max - storePriceBounds.min);
+  const minSliderPercent = ((effectiveMinPrice - storePriceBounds.min) / priceSpan) * 100;
+  const maxSliderPercent = ((effectiveMaxPrice - storePriceBounds.min) / priceSpan) * 100;
 
   const categoryIcons = [
     <Bike key="c0" className="h-6 w-6 text-[#34D399]" />,
@@ -359,12 +750,19 @@ export default function App() {
         user={user}
         isAdmin={isAdmin}
         cartCount={totalCartCount}
+        wishlistCount={activeWishlistCount}
+        activeOrderCount={activeMyOrdersCount}
         hideStoreNav={!user}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         onNavigateView={setView}
         onSelectCategory={(cat) => handleScrollToProducts(cat)}
         onOpenCart={() => setCartOpen(true)}
+        onOpenMyOrders={() => setMyOrdersOpen(true)}
+        onOpenWishlist={() => {
+          setWishlistOnly(true);
+          handleScrollToProducts('all');
+        }}
         onOpenCustomizer={() => setCustomizerOpen(true)}
         onOpenInbox={() => setInboxOpen(true)}
         inboxBadgeCount={inboxBadgeCount}
@@ -519,9 +917,12 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#34D399]/20 bg-[#040706]/55 p-1.5">
                     <button
                       type="button"
-                      onClick={() => setSelectedCategory('all')}
+                      onClick={() => {
+                        setSelectedCategory('all');
+                        setWishlistOnly(false);
+                      }}
                       className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                        selectedCategory === 'all'
+                        selectedCategory === 'all' && !wishlistOnly
                           ? 'bg-[#34D399] text-[#040706]'
                           : 'text-slate-300 hover:text-white'
                       }`}
@@ -532,9 +933,12 @@ export default function App() {
                       <button
                         key={cat.id}
                         type="button"
-                        onClick={() => setSelectedCategory(cat.id)}
+                        onClick={() => {
+                          setSelectedCategory(cat.id);
+                          setWishlistOnly(false);
+                        }}
                         className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                          selectedCategory === cat.id
+                          selectedCategory === cat.id && !wishlistOnly
                             ? 'bg-[#34D399] text-[#040706]'
                             : 'text-slate-300 hover:text-white'
                         }`}
@@ -542,35 +946,396 @@ export default function App() {
                         {cat.label}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setWishlistOnly((prev) => !prev)}
+                      className={`flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                        wishlistOnly
+                          ? 'bg-rose-500 text-white'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <Heart className={`h-3.5 w-3.5 ${wishlistOnly ? 'fill-current' : 'text-rose-400'}`} />
+                      <span>المفضلة ({activeWishlistCount})</span>
+                    </button>
                   </div>
                 </div>
               </div>
 
+              {/* شريط البحث الفوري + الترتيب ونطاق الميزانية */}
+              <div className="glass-card mb-7 space-y-4 rounded-3xl p-4 sm:p-5">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#34D399]" />
+                    <input
+                      type="search"
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      aria-label="ابحث في المنتجات بالاسم أو المواصفات"
+                      placeholder={
+                        storeConfig.presetId === 'bikes'
+                          ? 'ابحث بالاسم أو المواصفات (مثل: M007، ديسك، شيمانو، 29 بوصة)...'
+                          : storeConfig.presetId === 'cctv'
+                            ? 'ابحث بالاسم أو المواصفات (مثل: Hikvision، 5MP، رؤية ليلية، NVR)...'
+                            : storeConfig.presetId === 'supermarket'
+                              ? 'ابحث بالاسم أو المواصفات (مثل: حليب، شيدر، زيت زيتون، قهوة)...'
+                              : storeConfig.presetId === 'electronics'
+                                ? 'ابحث بالاسم أو المواصفات (مثل: iPhone، Lenovo، رام 16GB، سماعة)...'
+                                : `ابحث بالاسم أو المواصفات (${storeConfig.categories
+                                    .map((c) => c.label)
+                                    .slice(0, 3)
+                                    .join('، ')})...`
+                      }
+                      className="min-h-[46px] w-full rounded-2xl border border-[#34D399]/25 bg-[#040706]/60 pr-10 pl-10 text-sm text-white placeholder-slate-400 transition-colors focus:border-[#34D399] focus:outline-none"
+                    />
+                    {productSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setProductSearch('')}
+                        aria-label="مسح البحث"
+                        className="absolute left-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* الترتيب حسب السعر */}
+                  <div className="flex items-center gap-2 sm:w-auto">
+                    <label
+                      htmlFor="price-sort-select"
+                      className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-300"
+                    >
+                      <ArrowUpDown className="h-3.5 w-3.5 text-[#34D399]" />
+                      <span>الترتيب:</span>
+                    </label>
+                    <select
+                      id="price-sort-select"
+                      value={priceSort}
+                      onChange={(e) =>
+                        setPriceSort(e.target.value as 'default' | 'price-asc' | 'price-desc')
+                      }
+                      aria-label="ترتيب المنتجات حسب السعر"
+                      className="min-h-[46px] flex-1 rounded-2xl border border-[#34D399]/25 bg-[#040706]/60 px-3.5 text-xs font-medium text-white transition-colors focus:border-[#34D399] focus:outline-none sm:min-w-[195px]"
+                    >
+                      <option value="default">الترتيب الافتراضي</option>
+                      <option value="price-asc">السعر: من الأقل للأعلى</option>
+                      <option value="price-desc">السعر: من الأعلى للأقل</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* شريط تصفية الميزانية (أقل سعر - أعلى سعر) */}
+                <div className="border-t border-[#34D399]/15 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="flex items-center gap-1.5 font-bold text-white">
+                        <SlidersHorizontal className="h-3.5 w-3.5 text-[#34D399]" />
+                        <span>تصفية حسب الميزانية:</span>
+                      </span>
+                      <span className="rounded-lg border border-[#34D399]/30 bg-[#072A1E]/60 px-2.5 py-1 font-bold text-[#34D399] tabular-nums">
+                        من {FORMAT_PRICE(effectiveMinPrice)} إلى {FORMAT_PRICE(effectiveMaxPrice)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      {hasAnyActiveFilter && (
+                        <>
+                          <p className="text-xs text-slate-300 tabular-nums">
+                            عرض{' '}
+                            <span className="font-bold text-[#34D399]">
+                              {visibleProducts.length}
+                            </span>{' '}
+                            من أصل {storeConfig.products.length} منتج
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#34D399]/30 px-2.5 py-1 text-[11px] font-bold text-[#34D399] transition-colors hover:border-[#34D399] hover:bg-[#34D399]/10"
+                          >
+                            <RefreshCw className="h-3 w-3" />
+                            <span>إعادة ضبط</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-3">
+                    <div className="relative flex h-7 items-center" dir="ltr">
+                      <div className="budget-range-rail h-1.5 w-full rounded-full" />
+                      <div
+                        className="budget-range-fill absolute h-1.5 rounded-full"
+                        style={{
+                          left: `${minSliderPercent}%`,
+                          width: `${Math.max(0, maxSliderPercent - minSliderPercent)}%`,
+                        }}
+                      />
+                      <input
+                        type="range"
+                        min={storePriceBounds.min}
+                        max={storePriceBounds.max}
+                        step={storePriceBounds.step}
+                        value={effectiveMinPrice}
+                        aria-label="الحد الأدنى للميزانية"
+                        onChange={(e) => {
+                          const nextMin = Math.min(
+                            Number(e.target.value),
+                            effectiveMaxPrice - storePriceBounds.step
+                          );
+                          setPriceFilter([nextMin, effectiveMaxPrice]);
+                        }}
+                        style={{
+                          zIndex:
+                            effectiveMinPrice > storePriceBounds.min + priceSpan * 0.5 ? 4 : 3,
+                        }}
+                        className="budget-range-input absolute inset-0 h-7 w-full"
+                      />
+                      <input
+                        type="range"
+                        min={storePriceBounds.min}
+                        max={storePriceBounds.max}
+                        step={storePriceBounds.step}
+                        value={effectiveMaxPrice}
+                        aria-label="الحد الأقصى للميزانية"
+                        onChange={(e) => {
+                          const nextMax = Math.max(
+                            Number(e.target.value),
+                            effectiveMinPrice + storePriceBounds.step
+                          );
+                          setPriceFilter([effectiveMinPrice, nextMax]);
+                        }}
+                        style={{ zIndex: 3 }}
+                        className="budget-range-input absolute inset-0 h-7 w-full"
+                      />
+                    </div>
+                    <div
+                      className="mt-0.5 flex items-center justify-between text-[11px] text-slate-400 tabular-nums"
+                      dir="ltr"
+                    >
+                      <span>{FORMAT_PRICE(storePriceBounds.min)}</span>
+                      <span>{FORMAT_PRICE(storePriceBounds.max)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* حاسبة مقاس العجلة المناسب لطول العميل */}
+                {isBikeCatalog && (
+                  <div className="border-t border-[#34D399]/15 pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSizeCalcOpen((prev) => !prev)}
+                        className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
+                          sizeCalcOpen || activeWheelSizeFilter
+                            ? 'border-[#34D399] bg-[#072A1E]/75 text-[#34D399]'
+                            : 'border-[#34D399]/30 bg-[#040706]/50 text-slate-200 hover:border-[#34D399]'
+                        }`}
+                      >
+                        <Ruler className="h-4 w-4 text-[#34D399]" />
+                        <span>حاسبة مقاس العجلة المناسب لطولك</span>
+                      </button>
+
+                      {activeWheelSizeFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveWheelSizeFilter(null)}
+                          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border border-[#34D399]/40 bg-[#072A1E]/70 px-3 text-[11px] font-bold text-[#34D399] hover:border-[#34D399]"
+                        >
+                          <span>مقاس مفعّل: {activeWheelSizeFilter}</span>
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {sizeCalcOpen && (
+                      <div className="mt-3 grid grid-cols-1 gap-4 rounded-2xl border border-[#34D399]/25 bg-[#040706]/55 p-4 lg:grid-cols-12 lg:items-center">
+                        <div className="space-y-3 lg:col-span-7">
+                          <div className="flex items-center justify-between text-xs">
+                            <label htmlFor="rider-height-range" className="font-bold text-white">
+                              طولك بالسنتيمتر:
+                            </label>
+                            <span className="rounded-lg border border-[#34D399]/30 bg-[#072A1E]/70 px-2.5 py-0.5 font-bold text-[#34D399] tabular-nums">
+                              {riderHeightCm} سم
+                            </span>
+                          </div>
+                          <input
+                            id="rider-height-range"
+                            type="range"
+                            min={140}
+                            max={205}
+                            step={1}
+                            value={riderHeightCm}
+                            onChange={(e) => setRiderHeightCm(Number(e.target.value))}
+                            className="h-2 w-full cursor-pointer accent-[#34D399]"
+                          />
+                          <div className="flex flex-wrap gap-2">
+                            {(
+                              [
+                                { id: 'mtb', label: 'جبلية وطرق متنوعة' },
+                                { id: 'road', label: 'سباق وسرعة ومدينة' },
+                                { id: 'folding', label: 'قابلة للطي والتنقل' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setRiderStyle(opt.id)}
+                                className={`min-h-[34px] rounded-xl border px-3 text-[11px] font-bold transition-colors ${
+                                  riderStyle === opt.id
+                                    ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
+                                    : 'border-white/15 bg-white/5 text-slate-300 hover:border-[#34D399]/50'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#34D399]/25 bg-[#072A1E]/45 p-3.5 lg:col-span-5">
+                          <div>
+                            <p className="text-[11px] text-slate-300">المقاس الأنسب لك:</p>
+                            <p className="mt-0.5 font-display text-base font-bold text-[#34D399]">
+                              {bikeRecommendation.wheelLabel} · {bikeRecommendation.frameSize}
+                            </p>
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+                              {bikeRecommendation.tip}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCategory('all');
+                                setWishlistOnly(false);
+                                setActiveWheelSizeFilter(bikeRecommendation.token);
+                              }}
+                              className="btn-cyan-gradient min-h-[38px] flex-1 rounded-xl px-4 text-xs"
+                            >
+                              عرض الدراجات المناسبة ({matchingRecommendedBikesCount})
+                            </button>
+                            {activeWheelSizeFilter && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveWheelSizeFilter(null)}
+                                className="min-h-[38px] rounded-xl border border-white/15 px-3 text-xs text-slate-300 hover:border-white/30"
+                              >
+                                الكل
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {visibleProducts.length === 0 ? (
+                <div className="glass-card flex flex-col items-center justify-center rounded-3xl px-6 py-14 text-center">
+                  <Search className="mb-3 h-10 w-10 text-[#34D399]/75" />
+                  <h3 className="font-display text-xl font-bold text-white">
+                    لا توجد منتجات مطابقة للتصفية الحالية
+                  </h3>
+                  <p className="mt-1.5 text-sm text-slate-300">
+                    جرّب توسيع نطاق الميزانية أو البحث بكلمة أخرى مثل اسم الموديل أو المواصفات.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="btn-cyan-gradient mt-5 min-h-[42px] rounded-xl px-5 text-xs"
+                  >
+                    عرض جميع المنتجات
+                  </button>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {visibleProducts.map((product) => {
                   const isAdded = addedToastId === product.id;
+                  const isWishlisted = wishlistIds.includes(product.id);
+                  const isCompared = compareIds.includes(product.id);
+                  const isOut = product.inStock === false;
+                  const productReviews = reviews.filter((r) => r.productId === product.id);
+                  const avgRating =
+                    productReviews.length > 0
+                      ? (
+                          productReviews.reduce((sum, r) => sum + r.rating, 0) /
+                          productReviews.length
+                        ).toFixed(1)
+                      : null;
+
                   return (
                     <article
                       key={product.id}
                       className="glass-card glass-card-hover flex flex-col overflow-hidden rounded-3xl"
                     >
-                      <button
-                        type="button"
-                        onClick={() => setActiveProductModal(product)}
-                        className="block w-full overflow-hidden bg-[#040706] text-right"
-                      >
-                        <img
-                          src={product.image}
-                          alt={product.name}
-                          referrerPolicy="no-referrer"
-                          className="aspect-[4/3] w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
-                        />
-                      </button>
+                      <div className="relative overflow-hidden bg-[#040706]">
+                        <button
+                          type="button"
+                          onClick={() => setActiveProductModal(product)}
+                          className="block w-full text-right"
+                        >
+                          <img
+                            src={product.image}
+                            alt={product.name}
+                            referrerPolicy="no-referrer"
+                            className={`aspect-[4/3] w-full object-cover transition-transform duration-300 hover:scale-[1.03] ${
+                              isOut ? 'opacity-60 grayscale-[35%]' : ''
+                            }`}
+                          />
+                        </button>
+
+                        <div className="absolute left-3 top-3 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleWishlist(product.id)}
+                            aria-label={isWishlisted ? 'إزالة من المفضلة' : 'أضف للمفضلة'}
+                            title={isWishlisted ? 'إزالة من المفضلة' : 'أضف للمفضلة'}
+                            className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition-colors ${
+                              isWishlisted
+                                ? 'border-rose-400/70 bg-rose-500/85 text-white'
+                                : 'border-white/20 bg-[#040706]/70 text-slate-200 hover:border-[#34D399]'
+                            }`}
+                          >
+                            <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleCompare(product.id)}
+                            aria-label={isCompared ? 'إزالة من المقارنة' : 'أضف للمقارنة'}
+                            title={isCompared ? 'محدد للمقارنة' : 'مقارنة المنتج'}
+                            className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition-colors ${
+                              isCompared
+                                ? 'border-[#34D399] bg-[#34D399] text-[#040706]'
+                                : 'border-white/20 bg-[#040706]/70 text-slate-200 hover:border-[#34D399]'
+                            }`}
+                          >
+                            <Scale className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        {isOut && (
+                          <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-[#040706]/85 px-2.5 py-1 text-[11px] font-bold text-red-300">
+                            نفد من المخزون
+                          </div>
+                        )}
+                      </div>
 
                       <div className="flex flex-1 flex-col justify-between p-5">
                         <div>
-                          <div className="flex items-center gap-2 text-xs text-slate-300">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
                             <span className="text-[#34D399]">{product.categoryLabel}</span>
+                            {avgRating && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="inline-flex items-center gap-1 font-bold text-[#F5C953] tabular-nums">
+                                  <Star className="h-3.5 w-3.5 fill-current" />
+                                  {avgRating} ({productReviews.length})
+                                </span>
+                              </>
+                            )}
                             {product.badge && (
                               <>
                                 <span aria-hidden="true">·</span>
@@ -601,10 +1366,17 @@ export default function App() {
 
                           <button
                             type="button"
+                            disabled={isOut}
                             onClick={() => handleAddToCart(product.id)}
-                            className="btn-cyan-gradient flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs whitespace-nowrap shrink-0"
+                            className={`flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs whitespace-nowrap shrink-0 ${
+                              isOut
+                                ? 'cursor-not-allowed border border-white/15 bg-white/5 font-bold text-slate-400'
+                                : 'btn-cyan-gradient'
+                            }`}
                           >
-                            {isAdded ? (
+                            {isOut ? (
+                              <span>نفد من المخزون</span>
+                            ) : isAdded ? (
                               <>
                                 <Check className="h-4 w-4" />
                                 <span>تمت الإضافة</span>
@@ -622,6 +1394,7 @@ export default function App() {
                   );
                 })}
               </div>
+              )}
             </section>
 
             {/* 5. ليه تشتري منا */}
@@ -690,36 +1463,51 @@ export default function App() {
               onEditMyProfile={() => setProfileModalOpen(true)}
             />
 
-            {/* شريط عائم للدعم المباشر / الطلبات وزر رجوع للأعلى فوق الفوتر */}
+            {/* شريط عائم للدعم المباشر / الطلبات والمقارنة وزر رجوع للأعلى فوق الفوتر */}
             {view === 'home' && (
-              <div className="pointer-events-none sticky bottom-5 z-30 mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 pb-5 sm:px-6">
-                {isAdmin ? (
-                  <button
-                    type="button"
-                    onClick={() => setInboxOpen(true)}
-                    className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#F5C953]/55 bg-[#040706]/95 px-4 text-xs font-bold text-[#F5C953] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#F5C953] hover:bg-[#072A1E]"
-                  >
-                    <Inbox className="h-4 w-4" />
-                    <span>الطلبات والدعم</span>
-                    {inboxBadgeCount > 0 && (
-                      <span className="rounded-full bg-[#F5C953] px-1.5 py-0.5 text-[10px] font-bold text-[#040706] tabular-nums">
-                        {inboxBadgeCount}
-                      </span>
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setSupportChatOpen(true)}
-                    className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#34D399]/55 bg-[#072A1E]/95 px-4 text-xs font-bold text-[#34D399] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#34D399] hover:bg-[#0F5132]"
-                  >
-                    <Headphones className="h-4 w-4" />
-                    <span>الدعم المباشر</span>
-                    <span dir="ltr" className="hidden text-[11px] text-slate-200 sm:inline">
-                      · {SUPPORT_PHONE}
-                    </span>
-                  </button>
-                )}
+              <div className="pointer-events-none sticky bottom-5 z-30 mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 pb-5 sm:px-6">
+                <div className="flex items-center gap-2">
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => setInboxOpen(true)}
+                      className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#F5C953]/55 bg-[#040706]/95 px-4 text-xs font-bold text-[#F5C953] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#F5C953] hover:bg-[#072A1E]"
+                    >
+                      <Inbox className="h-4 w-4" />
+                      <span>الطلبات والدعم</span>
+                      {inboxBadgeCount > 0 && (
+                        <span className="rounded-full bg-[#F5C953] px-1.5 py-0.5 text-[10px] font-bold text-[#040706] tabular-nums">
+                          {inboxBadgeCount}
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSupportChatOpen(true)}
+                      className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#34D399]/55 bg-[#072A1E]/95 px-4 text-xs font-bold text-[#34D399] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#34D399] hover:bg-[#0F5132]"
+                    >
+                      <Headphones className="h-4 w-4" />
+                      <span>الدعم المباشر</span>
+                      {activeSupportPhone && (
+                        <span dir="ltr" className="hidden text-[11px] text-slate-200 sm:inline">
+                          · {activeSupportPhone}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {compareProducts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setCompareOpen(true)}
+                      className="btn-cyan-gradient pointer-events-auto flex h-11 items-center gap-1.5 rounded-2xl px-4 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.65)]"
+                    >
+                      <Scale className="h-4 w-4" />
+                      <span>مقارنة ({compareProducts.length})</span>
+                    </button>
+                  )}
+                </div>
 
                 <button
                   type="button"
@@ -758,16 +1546,18 @@ export default function App() {
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4 md:justify-end">
-            <a
-              href={`tel:${SUPPORT_PHONE}`}
-              className="flex items-center gap-1.5 text-[#34D399] hover:underline"
-            >
-              <Phone className="h-3.5 w-3.5" />
-              <span>الدعم:</span>
-              <span dir="ltr" className="font-bold tabular-nums">
-                {SUPPORT_PHONE}
-              </span>
-            </a>
+            {activeSupportPhone && (
+              <a
+                href={`tel:${activeSupportPhone}`}
+                className="flex items-center gap-1.5 text-[#34D399] hover:underline"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                <span>الدعم:</span>
+                <span dir="ltr" className="font-bold tabular-nums">
+                  {activeSupportPhone}
+                </span>
+              </a>
+            )}
             {user && (
               <>
                 <button
@@ -826,10 +1616,16 @@ export default function App() {
         <CartDrawer
           open={cartOpen}
           user={user}
+          supportPhone={activeSupportPhone}
           items={cartItems}
           products={storeConfig.products}
+          coupons={activeCoupons}
           isSyncedToAccount={Boolean(user)}
           onClose={() => setCartOpen(false)}
+          onOpenMyOrders={() => setMyOrdersOpen(true)}
+          onOrderCreated={(order) =>
+            setMyOrders((prev) => (prev.some((o) => o.id === order.id) ? prev : [order, ...prev]))
+          }
           onUpdateQuantity={handleUpdateCartQuantity}
           onClearCart={handleClearCart}
         />
@@ -839,7 +1635,56 @@ export default function App() {
       {user && (
         <ProductModal
           product={activeProductModal}
+          user={user}
+          supportPhone={activeSupportPhone}
+          reviews={reviews}
+          isWishlisted={activeProductModal ? wishlistIds.includes(activeProductModal.id) : false}
+          isCompared={activeProductModal ? compareIds.includes(activeProductModal.id) : false}
+          onToggleWishlist={toggleWishlist}
+          onToggleCompare={toggleCompare}
+          onReviewAdded={(review) =>
+            setReviews((prev) => (prev.some((r) => r.id === review.id) ? prev : [review, ...prev]))
+          }
           onClose={() => setActiveProductModal(null)}
+          onAddToCart={handleAddToCart}
+        />
+      )}
+
+      {/* نافذة متابعة طلبات العميل */}
+      {user && (
+        <CustomerOrdersModal
+          open={myOrdersOpen}
+          user={user}
+          orders={myOrders}
+          loading={myOrdersLoading}
+          onClose={() => setMyOrdersOpen(false)}
+          onRefresh={() => void refreshMyOrders(user)}
+          onReorder={handleReorder}
+          onPrintInvoice={(order) => setInvoiceOrder(order)}
+          onOrderUpdated={(updatedOrder) => {
+            setMyOrders((prev) =>
+              prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o))
+            );
+            if (isAdmin) {
+              setAdminOrders((prev) =>
+                prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o))
+              );
+            }
+          }}
+        />
+      )}
+
+      {/* نافذة مقارنة المنتجات */}
+      {user && (
+        <CompareModal
+          open={compareOpen}
+          products={compareProducts}
+          reviews={reviews}
+          onClose={() => setCompareOpen(false)}
+          onRemoveProduct={(productId) =>
+            setCompareIds((prev) => prev.filter((id) => id !== productId))
+          }
+          onClearAll={() => setCompareIds([])}
           onAddToCart={handleAddToCart}
         />
       )}
@@ -855,17 +1700,34 @@ export default function App() {
         />
       )}
 
-      {/* لوحة الطلبات الواردة وشات الدعم (للمالك فقط) */}
+      {/* لوحة الطلبات الواردة وشات الدعم وإحصائيات المبيعات (للمالك فقط) */}
       {user && isAdmin && (
         <OwnerInboxModal
           open={inboxOpen}
           isAdmin={isAdmin}
           user={user}
+          supportPhone={activeSupportPhone}
           orders={adminOrders}
           threads={adminThreads}
+          products={storeConfig.products}
+          reviews={reviews}
           onClose={() => setInboxOpen(false)}
           onOrdersChange={setAdminOrders}
           onThreadsChange={setAdminThreads}
+          onPrintInvoice={(order) => setInvoiceOrder(order)}
+          onUpdateSupportPhone={(nextPhone) =>
+            handleApplyStoreConfig({ ...storeConfig, supportPhone: nextPhone })
+          }
+        />
+      )}
+
+      {/* فاتورة الطلب القابلة للطباعة */}
+      {user && (
+        <OrderInvoiceModal
+          order={invoiceOrder}
+          storeName={storeConfig.storeName}
+          supportPhone={activeSupportPhone}
+          onClose={() => setInvoiceOrder(null)}
         />
       )}
 
@@ -874,6 +1736,7 @@ export default function App() {
         <SupportChatDrawer
           open={supportChatOpen}
           user={user}
+          supportPhone={activeSupportPhone}
           messages={customerMessages}
           onClose={() => setSupportChatOpen(false)}
           onMessagesChange={setCustomerMessages}

@@ -214,11 +214,11 @@ function getVisitorAnchor(index: number): THREE.Vector3 {
     return new THREE.Vector3(x, y, z);
   }
   const extraIdx = index - FRONT_SLOTS.length;
-  const t = ((extraIdx % 18) + 0.5) / 18;
-  const y = 1.2 + t * 2.45;
-  const radius = 1.44 * (1 - ((y - 0.8) / 3.8) * 0.78) + 0.1;
-  // Distribute around sides and back first using golden angle
-  const angle = Math.PI * 0.65 + extraIdx * 2.39996;
+  // Distribute continuously using golden-ratio vertical & angular spacing so no visitors stack on top of each other
+  const phi = (extraIdx * 0.61803398875) % 1;
+  const y = 1.05 + phi * 2.85;
+  const radius = 1.48 * (1 - ((y - 0.8) / 3.85) * 0.76) + 0.14;
+  const angle = Math.PI * 0.65 + extraIdx * 2.3999632;
   return new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
 }
 

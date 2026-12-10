@@ -1,20 +1,111 @@
-import React from 'react';
-import { ArrowRight, Check, ShoppingBag, X } from 'lucide-react';
-import type { Product } from '../types';
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  BadgeCheck,
+  Check,
+  Heart,
+  MessageCircle,
+  Scale,
+  Send,
+  Share2,
+  ShoppingBag,
+  Star,
+  X,
+} from 'lucide-react';
+import type { AuthUser, Product, ProductReview } from '../types';
 import { FORMAT_PRICE } from '../data/products';
+import { resolveProductVariants, submitProductReview } from '../lib/orderSupportService';
 
 interface ProductModalProps {
   product: Product | null;
+  user: AuthUser | null;
+  supportPhone?: string;
+  reviews: ProductReview[];
+  isWishlisted: boolean;
+  isCompared: boolean;
+  onToggleWishlist: (productId: string) => void;
+  onToggleCompare: (productId: string) => void;
+  onReviewAdded: (review: ProductReview) => void;
   onClose: () => void;
-  onAddToCart: (productId: string) => void;
+  onAddToCart: (
+    productId: string,
+    variant?: { selectedSize?: string; selectedColor?: string }
+  ) => void;
+}
+
+function formatWhatsAppEgypt(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) return digits.slice(2);
+  if (digits.startsWith('20')) return digits;
+  if (digits.startsWith('0')) return `2${digits}`;
+  return digits;
 }
 
 export const ProductModal: React.FC<ProductModalProps> = ({
   product,
+  user,
+  supportPhone,
+  reviews,
+  isWishlisted,
+  isCompared,
+  onToggleWishlist,
+  onToggleCompare,
+  onReviewAdded,
   onClose,
   onAddToCart,
 }) => {
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [selectedSize, setSelectedSize] = useState<string | undefined>(undefined);
+  const [selectedColor, setSelectedColor] = useState<string | undefined>(undefined);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  useEffect(() => {
+    if (!product) return;
+    const { sizes, colors } = resolveProductVariants(product);
+    setSelectedSize(sizes[0]);
+    setSelectedColor(colors[0]);
+    setLinkCopied(false);
+  }, [product?.id]);
+
   if (!product) return null;
+
+  const { sizes, colors } = resolveProductVariants(product);
+  const effectiveSize = selectedSize ?? sizes[0];
+  const effectiveColor = selectedColor ?? colors[0];
+  const productReviews = reviews.filter((r) => r.productId === product.id);
+  const avgRating =
+    productReviews.length > 0
+      ? (productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length).toFixed(1)
+      : null;
+  const isOut = product.inStock === false;
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setReviewError(null);
+    setSubmittingReview(true);
+    try {
+      const res = await submitProductReview({
+        user,
+        productId: product.id,
+        rating,
+        comment: comment.trim(),
+      });
+      if (res.error || !res.review) {
+        setReviewError(res.error || 'تعذر حفظ التقييم.');
+        return;
+      }
+      onReviewAdded(res.review);
+      setComment('');
+      setRating(5);
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   return (
     <div
@@ -26,7 +117,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         aria-modal="true"
         aria-label={product.name}
         onClick={(e) => e.stopPropagation()}
-        className="glass-card relative w-full max-w-2xl overflow-hidden rounded-3xl"
+        className="glass-card relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl"
       >
         <button
           type="button"
@@ -49,9 +140,25 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
           <div className="flex flex-col justify-between p-6">
             <div>
-              <p className="text-xs font-medium text-[#34D399]">
-                {product.categoryLabel}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-medium text-[#34D399]">{product.categoryLabel}</span>
+                {avgRating && (
+                  <>
+                    <span className="text-slate-500">·</span>
+                    <span className="inline-flex items-center gap-1 font-bold text-[#F5C953] tabular-nums">
+                      <Star className="h-3.5 w-3.5 fill-current" />
+                      {avgRating} ({productReviews.length})
+                    </span>
+                  </>
+                )}
+                {isOut && (
+                  <>
+                    <span className="text-slate-500">·</span>
+                    <span className="font-bold text-red-300">نفد من المخزون</span>
+                  </>
+                )}
+              </div>
+
               <h3 className="mt-1.5 font-display text-2xl font-bold text-white">
                 {product.name}
               </h3>
@@ -67,6 +174,131 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   </li>
                 ))}
               </ul>
+
+              {(sizes.length > 0 || colors.length > 0) && (
+                <div className="mt-4 space-y-3 rounded-2xl border border-[#34D399]/15 bg-white/5 p-3.5">
+                  {sizes.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[11px] font-bold text-slate-300">المقاس:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {sizes.map((size) => {
+                          const active = effectiveSize === size;
+                          return (
+                            <button
+                              key={size}
+                              type="button"
+                              onClick={() => setSelectedSize(size)}
+                              className={`min-h-[32px] rounded-xl border px-3 text-xs font-bold transition-colors ${
+                                active
+                                  ? 'border-[#34D399] bg-[#34D399] text-[#040706]'
+                                  : 'border-white/15 bg-[#040706]/50 text-slate-200 hover:border-[#34D399]/60'
+                              }`}
+                            >
+                              {size}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {colors.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[11px] font-bold text-slate-300">اللون:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {colors.map((color) => {
+                          const active = effectiveColor === color;
+                          return (
+                            <button
+                              key={color}
+                              type="button"
+                              onClick={() => setSelectedColor(color)}
+                              className={`min-h-[32px] rounded-xl border px-3 text-xs font-bold transition-colors ${
+                                active
+                                  ? 'border-[#34D399] bg-[#34D399]/20 text-[#34D399]'
+                                  : 'border-white/15 bg-[#040706]/50 text-slate-200 hover:border-[#34D399]/60'
+                              }`}
+                            >
+                              {color}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onToggleWishlist(product.id)}
+                  className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                    isWishlisted
+                      ? 'border-rose-400/60 bg-rose-500/15 text-rose-300'
+                      : 'border-white/15 bg-white/5 text-slate-200 hover:border-[#34D399]'
+                  }`}
+                >
+                  <Heart className={`h-3.5 w-3.5 ${isWishlisted ? 'fill-current' : ''}`} />
+                  <span>{isWishlisted ? 'في المفضلة' : 'أضف للمفضلة'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleCompare(product.id)}
+                  className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                    isCompared
+                      ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
+                      : 'border-white/15 bg-white/5 text-slate-200 hover:border-[#34D399]'
+                  }`}
+                >
+                  <Scale className="h-3.5 w-3.5" />
+                  <span>{isCompared ? 'محدد للمقارنة' : 'مقارنة'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const shareUrl = `${window.location.origin}/?product=${encodeURIComponent(product.id)}`;
+                    try {
+                      if (navigator.share) {
+                        await navigator.share({
+                          title: product.name,
+                          text: `${product.name} — ${FORMAT_PRICE(product.price)}`,
+                          url: shareUrl,
+                        });
+                        return;
+                      }
+                    } catch {
+                      // fallback to clipboard
+                    }
+                    try {
+                      await navigator.clipboard.writeText(shareUrl);
+                      setLinkCopied(true);
+                      window.setTimeout(() => setLinkCopied(false), 2000);
+                    } catch {
+                      // ignore clipboard errors
+                    }
+                  }}
+                  className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-bold text-slate-200 transition-colors hover:border-[#34D399] hover:text-[#34D399]"
+                >
+                  {linkCopied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Share2 className="h-3.5 w-3.5" />}
+                  <span>{linkCopied ? 'تم نسخ الرابط' : 'مشاركة الرابط'}</span>
+                </button>
+                {supportPhone && formatWhatsAppEgypt(supportPhone) && (
+                  <a
+                    href={`https://wa.me/${formatWhatsAppEgypt(supportPhone)}?text=${encodeURIComponent(
+                      `مرحباً، أستفسر عن: ${product.name} (${FORMAT_PRICE(product.price)})${
+                        effectiveSize ? ` · المقاس: ${effectiveSize}` : ''
+                      }${effectiveColor ? ` · اللون: ${effectiveColor}` : ''}\n${window.location.origin}/?product=${encodeURIComponent(product.id)}`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#34D399]/40 bg-[#072A1E]/60 px-3 text-xs font-bold text-[#34D399] transition-colors hover:border-[#34D399]"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>واتساب</span>
+                  </a>
+                )}
+              </div>
             </div>
 
             <div className="mt-6 border-t border-[#34D399]/20 pt-4">
@@ -85,18 +317,132 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={isOut}
                     onClick={() => {
-                      onAddToCart(product.id);
+                      onAddToCart(product.id, {
+                        ...(effectiveSize ? { selectedSize: effectiveSize } : {}),
+                        ...(effectiveColor ? { selectedColor: effectiveColor } : {}),
+                      });
                       onClose();
                     }}
-                    className="btn-cyan-gradient flex min-h-[44px] items-center gap-2 rounded-xl px-5 py-2.5 text-sm whitespace-nowrap shrink-0"
+                    className={`flex min-h-[44px] items-center gap-2 rounded-xl px-5 py-2.5 text-sm whitespace-nowrap shrink-0 ${
+                      isOut
+                        ? 'cursor-not-allowed border border-white/15 bg-white/5 font-bold text-slate-400'
+                        : 'btn-cyan-gradient'
+                    }`}
                   >
                     <ShoppingBag className="h-4 w-4" />
-                    <span>أضف للسلة</span>
+                    <span>{isOut ? 'نفد من المخزون' : 'أضف للسلة'}</span>
                   </button>
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* قسم تقييمات وآراء العملاء */}
+        <div className="border-t border-[#34D399]/20 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-display text-lg font-bold text-white">
+              تقييمات وآراء العملاء ({productReviews.length})
+            </h4>
+            {avgRating && (
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#F5C953] tabular-nums">
+                <Star className="h-4 w-4 fill-current" />
+                <span>{avgRating} / 5</span>
+              </span>
+            )}
+          </div>
+
+          {user && (
+            <form
+              onSubmit={handleSubmitReview}
+              className="mt-4 space-y-3 rounded-2xl border border-[#34D399]/20 bg-[#040706]/55 p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-200">أضف تقييمك للمنتج:</span>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((starVal) => (
+                    <button
+                      key={starVal}
+                      type="button"
+                      onClick={() => setRating(starVal)}
+                      aria-label={`${starVal} نجوم`}
+                      className="p-0.5 text-[#F5C953] transition-transform hover:scale-110"
+                    >
+                      <Star
+                        className={`h-5 w-5 ${
+                          starVal <= rating ? 'fill-current' : 'text-slate-500'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {reviewError && <p className="text-xs text-red-300">{reviewError}</p>}
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={400}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="اكتب رأيك وتجربتك مع المنتج..."
+                  className="min-h-[42px] flex-1 rounded-xl border border-[#34D399]/25 bg-white/5 px-3.5 text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={submittingReview || comment.trim().length < 3}
+                  className="btn-cyan-gradient flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>{submittingReview ? 'جاري النشر...' : 'نشر التقييم'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="mt-4 space-y-2.5">
+            {productReviews.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                لا توجد تقييمات على هذا المنتج بعد — كن أول من يشارك تجربته!
+              </p>
+            ) : (
+              productReviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="rounded-2xl border border-white/10 bg-white/5 p-3.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-white">{rev.authorName}</span>
+                      {rev.verifiedPurchase && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#34D399]">
+                          <BadgeCheck className="h-3.5 w-3.5" />
+                          مشتري موثق
+                        </span>
+                      )}
+                      <span className="text-slate-500">·</span>
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(rev.createdAt).toLocaleDateString('ar-EG')}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-0.5 text-[#F5C953]">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Star
+                          key={n}
+                          className={`h-3.5 w-3.5 ${n <= rev.rating ? 'fill-current' : 'text-slate-600'}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="mt-2 leading-relaxed text-slate-200">{rev.comment}</p>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>
