@@ -100,7 +100,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#34D399]/20 bg-[#040706]/85 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:gap-5">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:gap-4">
         {/* شعار المتجر */}
         <button
           type="button"
@@ -108,34 +108,34 @@ export const Navbar: React.FC<NavbarProps> = ({
             onNavigateView('home');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="flex shrink-0 items-center gap-2 text-right whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34D399]"
+          className="inline-flex h-9 shrink-0 items-center gap-2 text-right whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34D399]"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#34D399]/40 bg-[#072A1E]/60 shadow-[0_0_16px_rgba(52,211,153,0.28)]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#34D399]/40 bg-[#072A1E]/60 shadow-[0_0_16px_rgba(52,211,153,0.28)]">
             <Bike className="h-4 w-4 text-[#34D399]" />
           </span>
-          <span className="font-display text-lg font-bold tracking-tight text-white sm:text-xl">
+          <span className="font-display pt-0.5 text-base leading-none font-bold tracking-tight text-white sm:text-lg">
             {storeName}
           </span>
         </button>
 
         {/* روابط الأقسام (ديسكتوب) */}
         {!hideStoreNav && (
-          <nav className="hidden items-center gap-5 text-[13px] font-medium text-slate-200 md:flex">
+          <nav className="hidden h-9 items-center gap-4 text-[13px] font-medium text-slate-200 lg:flex xl:gap-5">
             {categories.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => handleCategoryClick(cat.id)}
-                className="whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#34D399]"
+                className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-2 leading-none transition-colors hover:text-[#34D399]"
               >
-                {cat.label}
+                <span className="pt-[1px]">{cat.label}</span>
               </button>
             ))}
           </nav>
         )}
 
         {/* السلة وأزرار الحساب */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex h-9 shrink-0 items-center gap-1.5 sm:gap-2">
           {onToggleTheme && (
             <button
               type="button"
@@ -170,18 +170,18 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
 
           {user ? (
-            <div className="hidden items-center gap-1.5 md:flex">
+            <div className="hidden h-9 items-center gap-1.5 md:flex">
               {isAdmin && onOpenInbox && (
                 <button
                   type="button"
                   onClick={onOpenInbox}
                   title="الطلبات والدعم"
-                  className="relative flex h-9 items-center gap-1.5 rounded-xl border border-[#F5C953]/50 bg-[#072A1E]/75 px-2.5 text-[11px] font-bold text-[#F5C953] transition-colors hover:border-[#F5C953] hover:bg-[#0F5132]/70 whitespace-nowrap shrink-0"
+                  className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#F5C953]/50 bg-[#072A1E]/75 px-2.5 text-[11px] font-bold leading-none text-[#F5C953] transition-colors hover:border-[#F5C953] hover:bg-[#0F5132]/70 whitespace-nowrap"
                 >
-                  <Inbox className="h-3.5 w-3.5" />
-                  <span>الطلبات والدعم</span>
+                  <Inbox className="h-3.5 w-3.5 shrink-0" />
+                  <span className="pt-[1px]">الطلبات والدعم</span>
                   {inboxBadgeCount > 0 && (
-                    <span className="rounded-full bg-[#F5C953] px-1.5 py-0.5 text-[10px] font-bold text-[#040706] tabular-nums">
+                    <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F5C953] px-1 text-[10px] font-bold leading-none text-[#040706] tabular-nums">
                       {inboxBadgeCount}
                     </span>
                   )}
@@ -192,10 +192,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   onClick={onOpenCustomizer}
                   title="تبديل النشاط التجاري"
-                  className="flex h-9 items-center gap-1.5 rounded-xl border border-[#34D399]/50 bg-[#072A1E]/75 px-2.5 text-[11px] font-bold text-[#34D399] transition-colors hover:border-[#34D399] hover:bg-[#0F5132]/70 whitespace-nowrap shrink-0"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#34D399]/50 bg-[#072A1E]/75 px-2.5 text-[11px] font-bold leading-none text-[#34D399] transition-colors hover:border-[#34D399] hover:bg-[#0F5132]/70 whitespace-nowrap"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>تبديل النشاط</span>
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                  <span className="pt-[1px]">تبديل النشاط</span>
                 </button>
               )}
               {!isAdmin && onOpenSupport && (
@@ -203,31 +203,31 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   onClick={onOpenSupport}
                   title="الدعم المباشر"
-                  className="flex h-9 items-center gap-1.5 rounded-xl border border-[#34D399]/40 bg-[#072A1E]/60 px-2.5 text-[11px] font-bold text-[#34D399] transition-colors hover:border-[#34D399] whitespace-nowrap shrink-0"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#34D399]/40 bg-[#072A1E]/60 px-2.5 text-[11px] font-bold leading-none text-[#34D399] transition-colors hover:border-[#34D399] whitespace-nowrap"
                 >
-                  <Headphones className="h-3.5 w-3.5" />
-                  <span>الدعم</span>
+                  <Headphones className="h-3.5 w-3.5 shrink-0" />
+                  <span className="pt-[1px]">الدعم</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onScrollToTree}
                 title="شجرة الزوار"
-                className="flex h-9 items-center gap-1.5 rounded-xl border border-[#34D399]/30 bg-[#040706]/60 px-2.5 text-[11px] font-medium text-[#34D399] transition-colors hover:border-[#34D399] whitespace-nowrap shrink-0"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#34D399]/30 bg-[#040706]/60 px-2.5 text-[11px] font-medium leading-none text-[#34D399] transition-colors hover:border-[#34D399] whitespace-nowrap"
               >
-                <TreePine className="h-3.5 w-3.5" />
-                <span>الشجرة</span>
+                <TreePine className="h-3.5 w-3.5 shrink-0" />
+                <span className="pt-[1px]">الشجرة</span>
               </button>
 
               {/* قائمة الحساب عند الضغط على الاسم */}
-              <div ref={accountMenuRef} className="relative">
+              <div ref={accountMenuRef} className="relative flex h-9 items-center">
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((prev) => !prev)}
                   aria-expanded={accountMenuOpen}
                   aria-haspopup="menu"
                   title={displayName}
-                  className="flex h-9 items-center gap-1.5 rounded-xl border border-[#34D399]/30 bg-white/5 px-2 text-[11px] font-medium text-slate-100 transition-colors hover:border-[#34D399] hover:bg-[#072A1E]/60"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#34D399]/30 bg-white/5 px-2 text-[11px] font-medium leading-none text-slate-100 transition-colors hover:border-[#34D399] hover:bg-[#072A1E]/60"
                 >
                   {user.avatarUrl ? (
                     <img
@@ -240,7 +240,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <User className="h-3 w-3 text-[#34D399]" />
                     </span>
                   )}
-                  <span className="max-w-[78px] truncate">{displayName}</span>
+                  <span className="max-w-[78px] truncate pt-[1px]">{displayName}</span>
                   <ChevronDown
                     className={`h-3 w-3 shrink-0 text-slate-300 transition-transform ${
                       accountMenuOpen ? 'rotate-180 text-[#34D399]' : ''
@@ -329,20 +329,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </div>
           ) : (
-            <div className="hidden items-center gap-2 md:flex">
+            <div className="hidden h-9 items-center gap-2 md:flex">
               <button
                 type="button"
                 onClick={() => onNavigateView('login')}
-                className="min-h-[38px] rounded-xl border border-[#34D399]/35 bg-transparent px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-[#34D399] hover:bg-[#34D399]/10 whitespace-nowrap shrink-0"
+                className="inline-flex h-9 shrink-0 items-center rounded-xl border border-[#34D399]/35 bg-transparent px-3.5 text-xs font-medium leading-none text-white transition-colors hover:border-[#34D399] hover:bg-[#34D399]/10 whitespace-nowrap"
               >
-                تسجيل دخول
+                <span className="pt-[1px]">تسجيل دخول</span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigateView('signup')}
-                className="btn-cyan-gradient min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs whitespace-nowrap shrink-0"
+                className="btn-cyan-gradient inline-flex h-9 shrink-0 items-center rounded-xl px-3.5 text-xs leading-none whitespace-nowrap"
               >
-                إنشاء حساب
+                <span className="pt-[1px]">إنشاء حساب</span>
               </button>
             </div>
           )}
@@ -352,16 +352,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#34D399]/25 bg-white/5 text-white md:hidden"
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#34D399]/25 bg-white/5 text-white ${
+              hideStoreNav ? 'md:hidden' : 'lg:hidden'
+            }`}
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
       </div>
 
-      {/* قائمة الموبايل */}
+      {/* قائمة الموبايل والتابلت */}
       {mobileMenuOpen && (
-        <div className="border-t border-[#34D399]/15 bg-[#040706]/95 px-4 py-4 md:hidden">
+        <div
+          className={`border-t border-[#34D399]/15 bg-[#040706]/95 px-4 py-4 ${
+            hideStoreNav ? 'md:hidden' : 'lg:hidden'
+          }`}
+        >
           <div className="flex flex-col gap-2">
             {!hideStoreNav && (
               <>
@@ -376,10 +382,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                 ))}
 
-                <div className="my-2 h-px bg-[#34D399]/15" />
+                <div className="my-2 h-px bg-[#34D399]/15 md:hidden" />
               </>
             )}
 
+            <div className="md:hidden">
             {user ? (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
@@ -525,6 +532,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}
