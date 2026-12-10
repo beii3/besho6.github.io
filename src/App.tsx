@@ -74,6 +74,22 @@ export default function App() {
   const [customerMessages, setCustomerMessages] = useState<SupportMessage[]>([]);
   const [treeVisitors, setTreeVisitors] = useState<TreeVisitorBadge[]>([]);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('laqta_theme_v1') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('laqta_theme_v1', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
 
   const productsSectionRef = useRef<HTMLElement>(null);
 
@@ -248,6 +264,26 @@ export default function App() {
     };
   }, [user?.id, user?.email, isAdmin]);
 
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    if (inboxOpen && isAdmin) {
+      fetchAdminOrders(user).then((orders) => {
+        if (active) setAdminOrders(orders);
+      });
+      fetchAdminSupportThreads(user).then((threads) => {
+        if (active) setAdminThreads(threads);
+      });
+    } else if (supportChatOpen && !isAdmin) {
+      fetchMySupportThread(user).then((thread) => {
+        if (active && thread) setCustomerMessages(thread.messages);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [inboxOpen, supportChatOpen, user?.id, user?.email, isAdmin]);
+
   const handleScrollToProducts = (category?: ProductCategory | 'all') => {
     if (category) setSelectedCategory(category);
     setView('home');
@@ -315,7 +351,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col text-white">
+    <div className="min-h-screen flex flex-col">
       {/* 1. الشريط العلوي */}
       <Navbar
         storeName={storeConfig.storeName}
@@ -324,6 +360,8 @@ export default function App() {
         isAdmin={isAdmin}
         cartCount={totalCartCount}
         hideStoreNav={!user}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         onNavigateView={setView}
         onSelectCategory={(cat) => handleScrollToProducts(cat)}
         onOpenCart={() => setCartOpen(true)}

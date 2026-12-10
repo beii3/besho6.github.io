@@ -1,45 +1,40 @@
 import { getStore } from '@netlify/blobs';
 
-const STORE_KEY = 'orders-state';
+const STORE_KEY = 'orders-list';
 const MAX_ORDERS = 200;
 const ADMIN_EMAIL = (process.env.VITE_ADMIN_EMAIL || 'beshoy786786@gmail.com').trim().toLowerCase();
-const DEFAULT_WHATSAPP = '201204488608';
+const ALLOWED_STATUSES = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 
-let memoryState = { whatsappNumber: DEFAULT_WHATSAPP, orders: [] };
+let memoryOrders = [];
 
-async function readState() {
+function isAdminHeader(req) {
+  const raw = req.headers.get('x-user-email') || req.headers.get('x-admin-email') || '';
+  return raw.trim().toLowerCase() === ADMIN_EMAIL;
+}
+
+async function readOrders() {
   try {
-    const store = getStore('store-orders');
+    const store = getStore('store-orders-v2');
     const data = await store.get(STORE_KEY, { type: 'json' });
-    if (data && typeof data === 'object') {
-      return {
-        state: {
-          whatsappNumber: data.whatsappNumber || DEFAULT_WHATSAPP,
-          orders: Array.isArray(data.orders) ? data.orders : [],
-        },
-        useBlobs: true,
-      };
+    if (Array.isArray(data)) {
+      memoryOrders = data;
+      return { orders: data, useBlobs: true };
     }
-    return { state: { whatsappNumber: DEFAULT_WHATSAPP, orders: [] }, useBlobs: true };
+    return { orders: [...memoryOrders], useBlobs: true };
   } catch {
-    return { state: memoryState, useBlobs: false };
+    return { orders: [...memoryOrders], useBlobs: false };
   }
 }
 
-async function writeState(state, useBlobs) {
-  memoryState = state;
+async function writeOrders(orders, useBlobs) {
+  memoryOrders = orders;
   if (!useBlobs) return;
   try {
-    const store = getStore('store-orders');
-    await store.setJSON(STORE_KEY, state);
+    const store = getStore('store-orders-v2');
+    await store.setJSON(STORE_KEY, orders);
   } catch {
     // ignore blob errors
   }
-}
-
-function isAdminReq(req) {
-  const email = (req.headers.get('x-admin-email') || '').trim().toLowerCase();
-  return Boolean(email && email === ADMIN_EMAIL);
 }
 
 export default async (req) => {
@@ -50,14 +45,11 @@ export default async (req) => {
   const url = new URL(req.url);
 
   if (req.method === 'GET') {
-    const { state } = await readState();
-    if (url.searchParams.get('settings') === '1') {
-      return new Response(JSON.stringify({ whatsappNumber: state.whatsappNumber }), { status: 200, headers });
+    if (!isAdminHeader(req)) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers });
     }
-    if (!isAdminReq(req)) {
-      return new Response(JSON.stringify({ error: 'Admin access required' }), { status: 403, headers });
-    }
-    return new Response(JSON.stringify(state), { status: 200, headers });
+    const { orders } = await readOrders();
+    return new Response(JSON.stringify({ orders }), { status: 200, headers });
   }
 
   if (req.method === 'POST') {
@@ -68,33 +60,46 @@ export default async (req) => {
       return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400, headers });
     }
 
-    const customerName = typeof body?.customerName === 'string' ? body.customerName.trim().slice(0, 80) : '';
-    const phone = typeof body?.phone === 'string' ? body.phone.trim().slice(0, 30) : '';
-    const address = typeof body?.address === 'string' ? body.address.trim().slice(0, 300) : '';
+    const customerName = typeof body?.customerName === 'string' ? body.customerName.trim() : '';
+    const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const address = typeof body?.address === 'string' ? body.address.trim() : '';
+    const userId = typeof body?.userId === 'string' ? body.userId.trim().slice(0, 128) : 'guest';
+    const userEmail = typeof body?.userEmail === 'string' ? body.userEmail.trim().slice(0, 128) : '';
     const rawItems = Array.isArray(body?.items) ? body.items : [];
 
-    if (!customerName || !phone || !address || rawItems.length === 0) {
-      return new Response(JSON.stringify({ error: 'Missing required order fields' }), { status: 400, headers });
+    if (!customerName || customerName.length > 80) {
+      return new Response(JSON.stringify({ error: 'الاسم مطلوب.' }), { status: 400, headers });
+    }
+    if (!phone || phone.length < 7 || phone.length > 30) {
+      return new Response(JSON.stringify({ error: 'رقم الموبايل غير صحيح.' }), { status: 400, headers });
+    }
+    if (!address || address.length > 300) {
+      return new Response(JSON.stringify({ error: 'العنوان مطلوب.' }), { status: 400, headers });
     }
 
-    const items = rawItems.slice(0, 50).map((it) => ({
-      productId: String(it.productId || '').slice(0, 64),
-      name: String(it.name || '').slice(0, 120),
-      price: Math.max(0, Number(it.price) || 0),
-      quantity: Math.max(1, Math.min(99, Math.floor(Number(it.quantity) || 1))),
-    }));
+    const items = rawItems
+      .filter((i) => Boolean(i && typeof i === 'object'))
+      .slice(0, 50)
+      .map((i) => ({
+        productId: String(i.productId || '').slice(0, 80),
+        name: String(i.name || '').slice(0, 120),
+        price: Math.max(0, Number(i.price) || 0),
+        quantity: Math.max(1, Math.min(99, Math.floor(Number(i.quantity) || 1))),
+      }))
+      .filter((i) => i.productId && i.name && i.price > 0);
+
+    if (items.length === 0) {
+      return new Response(JSON.stringify({ error: 'السلة فارغة.' }), { status: 400, headers });
+    }
 
     const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-    const shippingCost = subtotal === 0 || subtotal >= 15000 ? 0 : 150;
+    const shippingCost = subtotal >= 15000 ? 0 : 150;
     const total = subtotal + shippingCost;
-
-    const order = {
-      id: typeof body?.id === 'string' && body.id.trim() ? body.id.trim().slice(0, 64) : `ord-${Date.now().toString(36)}`,
-      orderNumber:
-        typeof body?.orderNumber === 'string' && body.orderNumber.trim()
-          ? body.orderNumber.trim().slice(0, 24)
-          : `LQ-${Math.floor(100000 + Math.random() * 900000)}`,
-      userId: typeof body?.userId === 'string' ? body.userId.slice(0, 128) : undefined,
+    const newOrder = {
+      id: `ord-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      orderNumber: `LQ-${Math.floor(100000 + Math.random() * 900000)}`,
+      userId,
+      userEmail,
       customerName,
       phone,
       address,
@@ -106,18 +111,15 @@ export default async (req) => {
       createdAt: new Date().toISOString(),
     };
 
-    const { state, useBlobs } = await readState();
-    const nextState = {
-      ...state,
-      orders: [order, ...state.orders].slice(0, MAX_ORDERS),
-    };
-    await writeState(nextState, useBlobs);
-    return new Response(JSON.stringify({ order, whatsappNumber: nextState.whatsappNumber }), { status: 200, headers });
+    const { orders, useBlobs } = await readOrders();
+    const nextOrders = [newOrder, ...orders].slice(0, MAX_ORDERS);
+    await writeOrders(nextOrders, useBlobs);
+    return new Response(JSON.stringify({ order: newOrder }), { status: 201, headers });
   }
 
   if (req.method === 'PATCH') {
-    if (!isAdminReq(req)) {
-      return new Response(JSON.stringify({ error: 'Admin access required' }), { status: 403, headers });
+    if (!isAdminHeader(req)) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers });
     }
     let body;
     try {
@@ -126,34 +128,21 @@ export default async (req) => {
       return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400, headers });
     }
 
-    const { state, useBlobs } = await readState();
-    if (typeof body?.whatsappNumber === 'string') {
-      const cleaned = body.whatsappNumber.replace(/\D/g, '').slice(0, 20);
-      if (cleaned.length >= 8) {
-        state.whatsappNumber = cleaned;
-        await writeState(state, useBlobs);
-      }
-      return new Response(JSON.stringify(state), { status: 200, headers });
+    const pathMatch = url.pathname.match(/\/(?:api\/orders|\.netlify\/functions\/orders)\/([^/?#]+)/);
+    const orderId = decodeURIComponent(pathMatch?.[1] || String(body?.orderId || '')).trim();
+    const status = String(body?.status || '').trim();
+    if (!orderId || !ALLOWED_STATUSES.includes(status)) {
+      return new Response(JSON.stringify({ error: 'Invalid status' }), { status: 400, headers });
     }
 
-    const valid = ['new', 'processing', 'delivered', 'cancelled'];
-    if (!body?.orderId || !valid.includes(body?.status)) {
-      return new Response(JSON.stringify({ error: 'Invalid update' }), { status: 400, headers });
+    const { orders, useBlobs } = await readOrders();
+    const idx = orders.findIndex((o) => o.id === orderId);
+    if (idx < 0) {
+      return new Response(JSON.stringify({ error: 'Order not found' }), { status: 404, headers });
     }
-    state.orders = state.orders.map((o) => (o.id === body.orderId ? { ...o, status: body.status } : o));
-    await writeState(state, useBlobs);
-    return new Response(JSON.stringify(state), { status: 200, headers });
-  }
-
-  if (req.method === 'DELETE') {
-    if (!isAdminReq(req)) {
-      return new Response(JSON.stringify({ error: 'Admin access required' }), { status: 403, headers });
-    }
-    const id = url.searchParams.get('id') || '';
-    const { state, useBlobs } = await readState();
-    state.orders = state.orders.filter((o) => o.id !== id);
-    await writeState(state, useBlobs);
-    return new Response(JSON.stringify(state), { status: 200, headers });
+    orders[idx] = { ...orders[idx], status };
+    await writeOrders(orders, useBlobs);
+    return new Response(JSON.stringify({ order: orders[idx] }), { status: 200, headers });
   }
 
   return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });

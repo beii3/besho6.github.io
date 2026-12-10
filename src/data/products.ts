@@ -4,6 +4,23 @@ export const HERO_IMAGE = '/src/assets/images/hero_bike_trinx_mtb_1796810975578.
 
 export const PRODUCTS: Product[] = [
   {
+    id: 'bike-trinx-m007',
+    name: 'دراجة Trinx M007 جبلية 26 بوصة',
+    category: 'trinx',
+    categoryLabel: 'دراجات Trinx',
+    price: 6250,
+    image: '/src/assets/images/bike_trinx_m007_1796903399056.jpg',
+    shortSpec: 'فريم رياضي متين · 21 سرعة Shimano · فرامل ديسك',
+    description:
+      'أحدث موديلات Trinx الاقتصادية والعملية في مصر بمقاس 26 بوصة، مثالية للاستخدام اليومي والتمارين مع مساعد أمامي مريح وفرامل ديسك دقيقة.',
+    specs: [
+      'مقاس عجلات 26 بوصة بثبات عالٍ على الطرق',
+      '21 سرعة متدرجة بنظام Shimano',
+      'فرامل ديسك أمامية وخلفية مع مساعد أمامي',
+    ],
+    badge: 'وصل حديثاً',
+  },
+  {
     id: 'bike-trinx-m136',
     name: 'دراجة Trinx M136 Pro جبلية 26 بوصة',
     category: 'trinx',

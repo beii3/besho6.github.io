@@ -232,12 +232,11 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         updatedAt: now,
       });
 
-      if (visitors.length > MAX_VISITORS) {
+      const realCount = visitors.filter((v) => !String(v.id).startsWith('starter-')).length;
+      if (realCount >= 8) {
         const starterIdx = visitors.findIndex((v) => String(v.id).startsWith('starter-'));
         if (starterIdx >= 0) {
           visitors.splice(starterIdx, 1);
-        } else {
-          visitors.shift();
         }
       }
     }

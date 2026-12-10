@@ -60,7 +60,10 @@ export async function submitStoreOrder(params: {
   try {
     const res = await fetch('/api/orders', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(userEmail ? { 'x-user-email': userEmail } : {}),
+      },
       body: JSON.stringify({
         userId,
         userEmail,
@@ -70,6 +73,13 @@ export async function submitStoreOrder(params: {
         items: params.items,
       }),
     });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return {
+        order: null,
+        error: 'الخادم لم يستجب بصيغة صحيحة. يرجى تحديث الصفحة والمحاولة مرة أخرى.',
+      };
+    }
     if (res.ok) {
       const data = (await res.json()) as { order?: StoreOrder };
       if (data.order) {
@@ -77,33 +87,15 @@ export async function submitStoreOrder(params: {
         writeCachedOrders([data.order, ...current.filter((o) => o.id !== data.order!.id)]);
         return { order: data.order, error: null };
       }
-    } else if (res.status >= 400 && res.status < 500) {
-      const errData = (await res.json().catch(() => ({}))) as { error?: string };
-      return { order: null, error: errData.error || 'تعذر إرسال الطلب.' };
     }
+    const errData = (await res.json().catch(() => ({}))) as { error?: string };
+    return { order: null, error: errData.error || 'تعذر إرسال الطلب، حاول مرة أخرى.' };
   } catch {
-    // fall back to local cache if serverless route is unavailable
+    return {
+      order: null,
+      error: 'تعذر الاتصال بخادم الطلبات، تأكد من اتصال الإنترنت وحاول مرة أخرى.',
+    };
   }
-
-  const subtotal = params.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  const shippingCost = subtotal >= 15000 ? 0 : 150;
-  const fallbackOrder: StoreOrder = {
-    id: `ord-${Date.now().toString(36)}`,
-    orderNumber: `LQ-${Math.floor(100000 + Math.random() * 900000)}`,
-    userId,
-    userEmail,
-    customerName: params.customerName.trim(),
-    phone: params.phone.trim(),
-    address: params.address.trim(),
-    items: params.items,
-    subtotal,
-    shippingCost,
-    total: subtotal + shippingCost,
-    status: 'new',
-    createdAt: new Date().toISOString(),
-  };
-  writeCachedOrders([fallbackOrder, ...readCachedOrders()]);
-  return { order: fallbackOrder, error: null };
 }
 
 export async function fetchAdminOrders(user: AuthUser): Promise<StoreOrder[]> {
@@ -233,6 +225,10 @@ export async function sendSupportMessage(params: {
         customerAvatar: params.senderRole === 'customer' ? params.user.avatarUrl : undefined,
       }),
     });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return { message: null, thread: null, error: 'تعذر الوصول لخادم الدعم، حاول تحديث الصفحة.' };
+    }
     if (res.ok) {
       const data = (await res.json()) as { message?: SupportMessage; thread?: SupportThread };
       if (data.thread) {
@@ -264,10 +260,28 @@ export interface SupportSocketHandlers {
 export function connectSupportSocket(user: AuthUser, handlers: SupportSocketHandlers): () => void {
   let closed = false;
   let ws: WebSocket | null = null;
+  let wsOpen = false;
   let reconnectTimer: number | null = null;
+  let fallbackPollTimer: number | null = null;
   let attempt = 0;
 
   const userId = user.id || user.email.trim().toLowerCase();
+
+  const stopFallbackPolling = () => {
+    if (fallbackPollTimer !== null) {
+      window.clearInterval(fallbackPollTimer);
+      fallbackPollTimer = null;
+    }
+  };
+
+  const startFallbackPolling = () => {
+    if (closed || fallbackPollTimer !== null) return;
+    fallbackPollTimer = window.setInterval(() => {
+      if (!closed && !wsOpen && document.visibilityState !== 'hidden') {
+        handlers.onReconnect?.();
+      }
+    }, 4500);
+  };
 
   const connect = () => {
     if (closed) return;
@@ -277,6 +291,8 @@ export function connectSupportSocket(user: AuthUser, handlers: SupportSocketHand
     try {
       ws = new WebSocket(wsUrl);
     } catch {
+      wsOpen = false;
+      startFallbackPolling();
       scheduleReconnect();
       return;
     }
@@ -284,6 +300,8 @@ export function connectSupportSocket(user: AuthUser, handlers: SupportSocketHand
     ws.onopen = () => {
       const wasReconnect = attempt > 0;
       attempt = 0;
+      wsOpen = true;
+      stopFallbackPolling();
       ws?.send(
         JSON.stringify({
           type: 'auth:hello',
@@ -320,25 +338,42 @@ export function connectSupportSocket(user: AuthUser, handlers: SupportSocketHand
     };
 
     ws.onclose = () => {
-      if (!closed) scheduleReconnect();
+      wsOpen = false;
+      if (!closed) {
+        startFallbackPolling();
+        scheduleReconnect();
+      }
     };
 
     ws.onerror = () => {
+      wsOpen = false;
       ws?.close();
     };
   };
 
   const scheduleReconnect = () => {
     if (closed) return;
-    const delay = Math.min(10000, 1200 * Math.pow(1.6, attempt));
+    const delay = Math.min(10000, 1500 * Math.pow(1.6, attempt));
     attempt += 1;
     reconnectTimer = window.setTimeout(connect, delay);
   };
 
+  const handleVisibilityOrFocus = () => {
+    if (!closed && document.visibilityState !== 'hidden') {
+      handlers.onReconnect?.();
+    }
+  };
+
+  window.addEventListener('focus', handleVisibilityOrFocus);
+  document.addEventListener('visibilitychange', handleVisibilityOrFocus);
   connect();
 
   return () => {
     closed = true;
+    wsOpen = false;
+    stopFallbackPolling();
+    window.removeEventListener('focus', handleVisibilityOrFocus);
+    document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
     ws?.close();
   };

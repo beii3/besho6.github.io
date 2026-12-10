@@ -71,25 +71,41 @@ function hashVariant(key: string): number {
   return h % 9;
 }
 
+function mergeVisitors(primary: TreeVisitorBadge[], secondary: TreeVisitorBadge[]): TreeVisitorBadge[] {
+  const byUser = new Map<string, TreeVisitorBadge>();
+  for (const item of secondary) {
+    if (!item.id.startsWith('starter-')) {
+      byUser.set(item.userId, item);
+    }
+  }
+  for (const item of primary) {
+    byUser.set(item.userId, item);
+  }
+  return Array.from(byUser.values());
+}
+
 export async function fetchTreeVisitors(): Promise<TreeVisitorBadge[]> {
+  const cached = readLocalVisitors();
   try {
     const res = await fetch('/api/tree-visitors', { cache: 'no-store' });
     if (res.ok) {
       const data = (await res.json()) as { visitors?: TreeVisitorBadge[] };
       if (Array.isArray(data.visitors)) {
-        saveLocalVisitors(data.visitors);
-        return data.visitors;
+        const merged = mergeVisitors(data.visitors, cached);
+        saveLocalVisitors(merged);
+        return merged;
       }
     }
   } catch {
     // fall back to local cache
   }
-  return readLocalVisitors();
+  return cached;
 }
 
 export async function syncVisitorToTree(user: AuthUser): Promise<TreeVisitorBadge[]> {
   const userId = user.id || user.email.trim().toLowerCase();
   const displayName = (user.fullName || user.email.split('@')[0] || 'زائر').trim().slice(0, 40);
+  const cached = readLocalVisitors();
 
   try {
     const res = await fetch('/api/tree-visitors/sync', {
@@ -104,8 +120,9 @@ export async function syncVisitorToTree(user: AuthUser): Promise<TreeVisitorBadg
     if (res.ok) {
       const data = (await res.json()) as { visitors?: TreeVisitorBadge[] };
       if (Array.isArray(data.visitors)) {
-        saveLocalVisitors(data.visitors);
-        return data.visitors;
+        const merged = mergeVisitors(data.visitors, cached);
+        saveLocalVisitors(merged);
+        return merged;
       }
     }
   } catch {

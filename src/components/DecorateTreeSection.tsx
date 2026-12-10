@@ -41,7 +41,7 @@ export const DecorateTreeSection: React.FC<DecorateTreeSectionProps> = ({
       className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20"
     >
       {/* بطاقة شجرة الشتاء التفاعلية بنفس طابع التصميم المرجعي */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#F5C953]/25 bg-gradient-to-l from-[#0B2318] via-[#0E2623] to-[#172F42] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)]">
+      <div className="tree-showcase-card relative overflow-hidden rounded-3xl border border-[#F5C953]/25 bg-gradient-to-l from-[#0B2318] via-[#0E2623] to-[#172F42] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.45)]">
         {/* توهج شتوي خفيف في الخلفية */}
         <div
           aria-hidden="true"

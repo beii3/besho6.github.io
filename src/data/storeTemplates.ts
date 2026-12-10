@@ -458,13 +458,22 @@ export const STORE_PRESETS: Record<'bikes' | 'cctv' | 'supermarket' | 'electroni
 
 const STORE_CONFIG_STORAGE_KEY = 'laqta_active_store_config_v4';
 
+function ensureM007First(cfg: StoreConfig): StoreConfig {
+  if (cfg.presetId !== 'bikes') return cfg;
+  const m007 = PRODUCTS.find((p) => p.id === 'bike-trinx-m007');
+  if (!m007) return cfg;
+  const without = cfg.products.filter((p) => p.id !== 'bike-trinx-m007');
+  if (cfg.products[0]?.id === 'bike-trinx-m007') return cfg;
+  return { ...cfg, products: [m007, ...without] };
+}
+
 export function loadSavedStoreConfig(): StoreConfig {
   try {
     const raw = localStorage.getItem(STORE_CONFIG_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as StoreConfig;
       if (parsed && parsed.storeName && Array.isArray(parsed.products) && parsed.categories?.length === 3) {
-        return parsed;
+        return ensureM007First(parsed);
       }
     }
   } catch {
@@ -484,8 +493,9 @@ export async function fetchRemoteStoreConfig(): Promise<StoreConfig | null> {
       const json = (await res.json()) as { config?: StoreConfig | null };
       const cfg = json?.config;
       if (cfg && cfg.storeName && Array.isArray(cfg.products) && cfg.categories?.length === 3) {
-        saveStoreConfig(cfg);
-        return cfg;
+        const normalized = ensureM007First(cfg);
+        saveStoreConfig(normalized);
+        return normalized;
       }
     }
   } catch {

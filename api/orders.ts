@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-type OrderStatus = 'new' | 'processing' | 'delivered' | 'cancelled';
+type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
 
 interface OrderItemEntry {
   productId: string;
@@ -13,7 +13,8 @@ interface OrderItemEntry {
 interface StoreOrderEntry {
   id: string;
   orderNumber: string;
-  userId?: string;
+  userId: string;
+  userEmail: string;
   customerName: string;
   phone: string;
   address: string;
@@ -25,23 +26,18 @@ interface StoreOrderEntry {
   createdAt: string;
 }
 
-interface OrdersStoreState {
-  whatsappNumber: string;
-  orders: StoreOrderEntry[];
-}
-
 type VercelReq = IncomingMessage & { body?: unknown; url?: string };
 type VercelRes = ServerResponse;
 
-const TMP_FILE = '/tmp/store-orders.json';
-const KV_KEY = 'badalpro:orders-state';
+const TMP_FILE = '/tmp/store-orders-v2.json';
+const KV_KEY = 'badalpro:orders-v2';
 const MAX_ORDERS = 200;
 const ADMIN_EMAIL = (process.env.VITE_ADMIN_EMAIL || 'beshoy786786@gmail.com').trim().toLowerCase();
-const DEFAULT_WHATSAPP = '201204488608';
+const ALLOWED_STATUSES: OrderStatus[] = ['new', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 
-let memoryState: OrdersStoreState | null = null;
+let memoryOrders: StoreOrderEntry[] | null = null;
 
-async function readState(): Promise<OrdersStoreState> {
+async function readOrders(): Promise<StoreOrderEntry[]> {
   const kvUrl = process.env.KV_REST_API_URL;
   const kvToken = process.env.KV_REST_API_TOKEN;
   if (kvUrl && kvToken) {
@@ -52,11 +48,8 @@ async function readState(): Promise<OrdersStoreState> {
       if (res.ok) {
         const json = (await res.json()) as { result?: string | null };
         if (json.result) {
-          const parsed = JSON.parse(json.result) as Partial<OrdersStoreState>;
-          return {
-            whatsappNumber: parsed.whatsappNumber || DEFAULT_WHATSAPP,
-            orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-          };
+          const parsed = JSON.parse(json.result);
+          if (Array.isArray(parsed)) return parsed as StoreOrderEntry[];
         }
       }
     } catch {
@@ -64,29 +57,28 @@ async function readState(): Promise<OrdersStoreState> {
     }
   }
 
-  if (memoryState) return { ...memoryState, orders: [...memoryState.orders] };
+  if (memoryOrders) return [...memoryOrders];
 
   try {
     if (fs.existsSync(TMP_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(TMP_FILE, 'utf-8')) as Partial<OrdersStoreState>;
-      memoryState = {
-        whatsappNumber: parsed.whatsappNumber || DEFAULT_WHATSAPP,
-        orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-      };
-      return { ...memoryState, orders: [...memoryState.orders] };
+      const parsed = JSON.parse(fs.readFileSync(TMP_FILE, 'utf-8'));
+      if (Array.isArray(parsed)) {
+        memoryOrders = parsed as StoreOrderEntry[];
+        return [...memoryOrders];
+      }
     }
   } catch {
     // ignore
   }
 
-  memoryState = { whatsappNumber: DEFAULT_WHATSAPP, orders: [] };
-  return { ...memoryState, orders: [] };
+  memoryOrders = [];
+  return [];
 }
 
-async function writeState(state: OrdersStoreState): Promise<void> {
-  memoryState = { ...state, orders: [...state.orders] };
+async function writeOrders(orders: StoreOrderEntry[]): Promise<void> {
+  memoryOrders = [...orders];
   try {
-    fs.writeFileSync(TMP_FILE, JSON.stringify(state), 'utf-8');
+    fs.writeFileSync(TMP_FILE, JSON.stringify(orders), 'utf-8');
   } catch {
     // ignore
   }
@@ -101,7 +93,7 @@ async function writeState(state: OrdersStoreState): Promise<void> {
           Authorization: `Bearer ${kvToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(JSON.stringify(state)),
+        body: JSON.stringify(JSON.stringify(orders)),
       });
     } catch {
       // ignore
@@ -138,7 +130,7 @@ function sendJson(res: VercelRes, statusCode: number, payload: unknown): void {
 }
 
 function isAuthorizedAdmin(req: VercelReq): boolean {
-  const raw = req.headers['x-admin-email'];
+  const raw = req.headers['x-user-email'] || req.headers['x-admin-email'];
   const email = (Array.isArray(raw) ? raw[0] : raw || '').trim().toLowerCase();
   return Boolean(email && email === ADMIN_EMAIL);
 }
@@ -147,52 +139,61 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const url = new URL(req.url || '/api/orders', 'http://localhost');
 
   if (req.method === 'GET') {
-    const state = await readState();
-    if (url.searchParams.get('settings') === '1') {
-      sendJson(res, 200, { whatsappNumber: state.whatsappNumber });
-      return;
-    }
     if (!isAuthorizedAdmin(req)) {
-      sendJson(res, 403, { error: 'Admin access required' });
+      sendJson(res, 403, { error: 'Forbidden' });
       return;
     }
-    sendJson(res, 200, state);
+    const orders = await readOrders();
+    sendJson(res, 200, { orders });
     return;
   }
 
   if (req.method === 'POST') {
     const body = await parseJsonBody(req);
-    const customerName = typeof body?.customerName === 'string' ? body.customerName.trim().slice(0, 80) : '';
-    const phone = typeof body?.phone === 'string' ? body.phone.trim().slice(0, 30) : '';
-    const address = typeof body?.address === 'string' ? body.address.trim().slice(0, 300) : '';
+    const customerName = typeof body?.customerName === 'string' ? body.customerName.trim() : '';
+    const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const address = typeof body?.address === 'string' ? body.address.trim() : '';
+    const userId = typeof body?.userId === 'string' ? body.userId.trim().slice(0, 128) : 'guest';
+    const userEmail = typeof body?.userEmail === 'string' ? body.userEmail.trim().slice(0, 128) : '';
     const rawItems = Array.isArray(body?.items) ? body.items : [];
 
-    if (!customerName || !phone || !address || rawItems.length === 0) {
-      sendJson(res, 400, { error: 'Missing required order fields' });
+    if (!customerName || customerName.length > 80) {
+      sendJson(res, 400, { error: 'الاسم مطلوب.' });
+      return;
+    }
+    if (!phone || phone.length < 7 || phone.length > 30) {
+      sendJson(res, 400, { error: 'رقم الموبايل غير صحيح.' });
+      return;
+    }
+    if (!address || address.length > 300) {
+      sendJson(res, 400, { error: 'العنوان مطلوب.' });
       return;
     }
 
-    const items: OrderItemEntry[] = rawItems.slice(0, 50).map((it) => {
-      const item = it as Record<string, unknown>;
-      return {
-        productId: String(item.productId || '').slice(0, 64),
-        name: String(item.name || '').slice(0, 120),
-        price: Math.max(0, Number(item.price) || 0),
-        quantity: Math.max(1, Math.min(99, Math.floor(Number(item.quantity) || 1))),
-      };
-    });
+    const items: OrderItemEntry[] = rawItems
+      .filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object'))
+      .slice(0, 50)
+      .map((i) => ({
+        productId: String(i.productId || '').slice(0, 80),
+        name: String(i.name || '').slice(0, 120),
+        price: Math.max(0, Number(i.price) || 0),
+        quantity: Math.max(1, Math.min(99, Math.floor(Number(i.quantity) || 1))),
+      }))
+      .filter((i) => i.productId && i.name && i.price > 0);
+
+    if (items.length === 0) {
+      sendJson(res, 400, { error: 'السلة فارغة.' });
+      return;
+    }
 
     const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-    const shippingCost = subtotal === 0 || subtotal >= 15000 ? 0 : 150;
+    const shippingCost = subtotal >= 15000 ? 0 : 150;
     const total = subtotal + shippingCost;
-
-    const order: StoreOrderEntry = {
-      id: typeof body?.id === 'string' && body.id.trim() ? body.id.trim().slice(0, 64) : `ord-${Date.now().toString(36)}`,
-      orderNumber:
-        typeof body?.orderNumber === 'string' && body.orderNumber.trim()
-          ? body.orderNumber.trim().slice(0, 24)
-          : `LQ-${Math.floor(100000 + Math.random() * 900000)}`,
-      userId: typeof body?.userId === 'string' ? body.userId.slice(0, 128) : undefined,
+    const newOrder: StoreOrderEntry = {
+      id: `ord-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      orderNumber: `LQ-${Math.floor(100000 + Math.random() * 900000)}`,
+      userId,
+      userEmail,
       customerName,
       phone,
       address,
@@ -204,55 +205,35 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       createdAt: new Date().toISOString(),
     };
 
-    const state = await readState();
-    state.orders = [order, ...state.orders].slice(0, MAX_ORDERS);
-    await writeState(state);
-    sendJson(res, 200, { order, whatsappNumber: state.whatsappNumber });
+    const orders = await readOrders();
+    await writeOrders([newOrder, ...orders].slice(0, MAX_ORDERS));
+    sendJson(res, 201, { order: newOrder });
     return;
   }
 
   if (req.method === 'PATCH') {
     if (!isAuthorizedAdmin(req)) {
-      sendJson(res, 403, { error: 'Admin access required' });
+      sendJson(res, 403, { error: 'Forbidden' });
       return;
     }
     const body = await parseJsonBody(req);
-    const state = await readState();
-
-    if (typeof body?.whatsappNumber === 'string') {
-      const cleaned = body.whatsappNumber.replace(/\D/g, '').slice(0, 20);
-      if (cleaned.length >= 8) {
-        state.whatsappNumber = cleaned;
-        await writeState(state);
-      }
-      sendJson(res, 200, state);
+    const pathMatch = url.pathname.match(/\/api\/orders\/([^/?#]+)/);
+    const orderId = decodeURIComponent(pathMatch?.[1] || String(body?.orderId || '')).trim();
+    const status = String(body?.status || '') as OrderStatus;
+    if (!orderId || !ALLOWED_STATUSES.includes(status)) {
+      sendJson(res, 400, { error: 'Invalid status' });
       return;
     }
 
-    const orderId = typeof body?.orderId === 'string' ? body.orderId : '';
-    const status = body?.status as OrderStatus;
-    const valid: OrderStatus[] = ['new', 'processing', 'delivered', 'cancelled'];
-    if (!orderId || !valid.includes(status)) {
-      sendJson(res, 400, { error: 'Invalid order update' });
+    const orders = await readOrders();
+    const idx = orders.findIndex((o) => o.id === orderId);
+    if (idx < 0) {
+      sendJson(res, 404, { error: 'Order not found' });
       return;
     }
-
-    state.orders = state.orders.map((o) => (o.id === orderId ? { ...o, status } : o));
-    await writeState(state);
-    sendJson(res, 200, state);
-    return;
-  }
-
-  if (req.method === 'DELETE') {
-    if (!isAuthorizedAdmin(req)) {
-      sendJson(res, 403, { error: 'Admin access required' });
-      return;
-    }
-    const id = url.searchParams.get('id') || '';
-    const state = await readState();
-    state.orders = state.orders.filter((o) => o.id !== id);
-    await writeState(state);
-    sendJson(res, 200, state);
+    orders[idx] = { ...orders[idx], status };
+    await writeOrders(orders);
+    sendJson(res, 200, { order: orders[idx] });
     return;
   }
 

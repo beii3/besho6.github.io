@@ -160,7 +160,11 @@ function hashVariant(key: string): number {
 }
 
 function isAdminHeader(req: express.Request): boolean {
-  const emailHeader = String(req.headers['x-user-email'] || '').trim().toLowerCase();
+  const emailHeader = String(
+    req.headers['x-user-email'] || req.headers['x-admin-email'] || ''
+  )
+    .trim()
+    .toLowerCase();
   return emailHeader === ADMIN_EMAIL;
 }
 
@@ -312,10 +316,10 @@ async function startServer() {
         ornamentVariant: hashVariant(rawUserId),
         updatedAt: now,
       });
-      if (visitors.length > MAX_VISITORS) {
+      const realCount = visitors.filter((v) => !v.id.startsWith('starter-')).length;
+      if (realCount >= 8) {
         const starterIdx = visitors.findIndex((v) => v.id.startsWith('starter-'));
         if (starterIdx >= 0) visitors.splice(starterIdx, 1);
-        else visitors.shift();
       }
     }
 

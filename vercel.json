@@ -9,6 +9,18 @@
       "destination": "/api/tree-visitors"
     },
     {
+      "source": "/api/orders/:path*",
+      "destination": "/api/orders"
+    },
+    {
+      "source": "/api/support/:path*",
+      "destination": "/api/support"
+    },
+    {
+      "source": "/api/store-config/:path*",
+      "destination": "/api/store-config"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

@@ -6,9 +6,11 @@ import {
   Inbox,
   LogOut,
   Menu,
+  Moon,
   Pencil,
   RefreshCw,
   ShoppingBag,
+  Sun,
   TreePine,
   User,
   X,
@@ -22,6 +24,8 @@ interface NavbarProps {
   isAdmin?: boolean;
   cartCount: number;
   hideStoreNav?: boolean;
+  theme?: 'dark' | 'light';
+  onToggleTheme?: () => void;
   onNavigateView: (view: AppView) => void;
   onSelectCategory: (category: ProductCategory) => void;
   onOpenCart: () => void;
@@ -41,6 +45,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   isAdmin = false,
   cartCount,
   hideStoreNav = false,
+  theme = 'dark',
+  onToggleTheme,
   onNavigateView,
   onSelectCategory,
   onOpenCart,
@@ -120,6 +126,28 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* السلة وأزرار الحساب */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'}
+              title={theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}
+              className="flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#34D399]/30 bg-white/5 px-3 py-2 text-xs font-bold text-slate-100 transition-colors hover:border-[#34D399] whitespace-nowrap shrink-0"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-4 w-4 text-[#F5C953]" />
+                  <span className="hidden lg:inline">نهاري</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-4 w-4 text-[#047857]" />
+                  <span className="hidden lg:inline">ليلي</span>
+                </>
+              )}
+            </button>
+          )}
+
           {!hideStoreNav && (
             <button
               type="button"
