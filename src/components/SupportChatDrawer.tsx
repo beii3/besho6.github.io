@@ -84,23 +84,23 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
         className="glass-card flex h-[500px] max-h-[82vh] w-full max-w-sm flex-col overflow-hidden rounded-3xl shadow-2xl"
       >
         {/* رأس الشات */}
-        <div className="flex items-center justify-between border-b border-[#34D399]/20 bg-[#040706]/85 px-4 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#C084FC]/20 bg-[#080312]/85 px-4 py-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#34D399]/40 bg-[#072A1E]/70">
-              <Headphones className="h-4 w-4 text-[#34D399]" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#C084FC]/40 bg-[#1B0936]/70">
+              <Headphones className="h-4 w-4 text-[#C084FC]" />
             </span>
             <div>
               <h2 className="font-display text-base font-bold text-white">الدعم المباشر</h2>
               {supportPhone ? (
                 <a
                   href={`tel:${supportPhone}`}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#34D399] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#C084FC] hover:underline"
                 >
                   <Phone className="h-3 w-3" />
                   <span dir="ltr">{supportPhone}</span>
                 </a>
               ) : (
-                <p className="text-[11px] text-[#34D399]">خدمة العملاء الفورية</p>
+                <p className="text-[11px] text-[#C084FC]">خدمة العملاء الفورية</p>
               )}
             </div>
           </div>
@@ -109,7 +109,7 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق شات الدعم"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#34D399]"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#C084FC]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -117,12 +117,12 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
 
         {/* شريط رقم الدعم السريع */}
         {supportPhone && (
-          <div className="flex items-center justify-between border-b border-[#34D399]/10 bg-[#072A1E]/40 px-4 py-2 text-[11px] text-slate-200">
+          <div className="flex items-center justify-between border-b border-[#C084FC]/10 bg-[#1B0936]/40 px-4 py-2 text-[11px] text-slate-200">
             <span>للتواصل الهاتفي الفوري:</span>
             <a
               href={`tel:${supportPhone}`}
               dir="ltr"
-              className="font-bold text-[#34D399] tabular-nums hover:underline"
+              className="font-bold text-[#C084FC] tabular-nums hover:underline"
             >
               {supportPhone}
             </a>
@@ -133,13 +133,13 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           {messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center text-slate-300">
-              <MessageCircle className="mb-2 h-8 w-8 text-[#34D399]/80" />
+              <MessageCircle className="mb-2 h-8 w-8 text-[#C084FC]/80" />
               <p className="text-sm font-bold text-white">أهلاً بك في خدمة العملاء</p>
               <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-slate-300">
                 {supportPhone ? (
                   <>
                     اكتب رسالتك هنا وسيرد عليك صاحب المتجر مباشرة، أو اتصل على{' '}
-                    <span dir="ltr" className="font-bold text-[#34D399]">
+                    <span dir="ltr" className="font-bold text-[#C084FC]">
                       {supportPhone}
                     </span>
                     .
@@ -163,8 +163,8 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                       isCustomer
-                        ? 'rounded-tr-sm bg-[#34D399] font-medium text-[#040706]'
-                        : 'rounded-tl-sm border border-[#F5C953]/35 bg-[#072A1E]/85 text-white'
+                        ? 'rounded-tr-sm bg-[#C084FC] font-medium text-[#080312]'
+                        : 'rounded-tl-sm border border-[#F5C953]/35 bg-[#1B0936]/85 text-white'
                     }`}
                   >
                     {msg.text}
@@ -185,14 +185,14 @@ export const SupportChatDrawer: React.FC<SupportChatDrawerProps> = ({
         {/* حقل الإرسال */}
         <form
           onSubmit={handleSend}
-          className="flex items-center gap-2 border-t border-[#34D399]/20 bg-[#040706]/85 p-3"
+          className="flex items-center gap-2 border-t border-[#C084FC]/20 bg-[#080312]/85 p-3"
         >
           <input
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="اكتب رسالتك للدعم..."
-            className="min-h-[42px] flex-1 rounded-xl border border-[#34D399]/25 bg-white/5 px-3.5 text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+            className="min-h-[42px] flex-1 rounded-xl border border-[#C084FC]/25 bg-white/5 px-3.5 text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
           />
           <button
             type="submit"

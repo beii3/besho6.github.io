@@ -730,15 +730,15 @@ export default function App() {
   const maxSliderPercent = ((effectiveMaxPrice - storePriceBounds.min) / priceSpan) * 100;
 
   const categoryIcons = [
-    <Bike key="c0" className="h-6 w-6 text-[#34D399]" />,
-    <Compass key="c1" className="h-6 w-6 text-[#34D399]" />,
-    <Wrench key="c2" className="h-6 w-6 text-[#34D399]" />,
+    <Bike key="c0" className="h-6 w-6 text-[#C084FC]" />,
+    <Compass key="c1" className="h-6 w-6 text-[#C084FC]" />,
+    <Wrench key="c2" className="h-6 w-6 text-[#C084FC]" />,
   ];
 
   const renderWhyIcon = (icon: 'shield' | 'truck' | 'headset') => {
-    if (icon === 'shield') return <ShieldCheck className="h-6 w-6 text-[#34D399]" />;
-    if (icon === 'truck') return <Truck className="h-6 w-6 text-[#34D399]" />;
-    return <Headset className="h-6 w-6 text-[#34D399]" />;
+    if (icon === 'shield') return <ShieldCheck className="h-6 w-6 text-[#C084FC]" />;
+    if (icon === 'truck') return <Truck className="h-6 w-6 text-[#C084FC]" />;
+    return <Headset className="h-6 w-6 text-[#C084FC]" />;
   };
 
   return (
@@ -785,7 +785,7 @@ export default function App() {
       <main className="flex-1">
         {authLoading ? (
           <div className="flex min-h-[calc(100vh-140px)] flex-col items-center justify-center gap-3 px-4">
-            <div className="h-10 w-10 animate-spin rounded-full border-2 border-[#34D399]/25 border-t-[#34D399]" />
+            <div className="h-10 w-10 animate-spin rounded-full border-2 border-[#C084FC]/25 border-t-[#C084FC]" />
             <p className="text-sm text-slate-300">جاري التحقق من الحساب...</p>
           </div>
         ) : !user || view === 'login' || view === 'signup' ? (
@@ -806,7 +806,7 @@ export default function App() {
             <section className="mx-auto max-w-7xl px-4 pt-10 pb-14 sm:px-6 lg:pt-16 lg:pb-20">
               <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
                 <div className="space-y-6 lg:col-span-6">
-                  <p className="text-sm font-medium text-[#34D399]">
+                  <p className="text-sm font-medium text-[#C084FC]">
                     {storeConfig.storeName} · جودة أصلية وضمان معتمد
                   </p>
                   <h1 className="font-display text-4xl font-bold leading-[1.2] text-white sm:text-5xl lg:text-6xl cyan-glow-text">
@@ -828,7 +828,7 @@ export default function App() {
 
                 <div className="lg:col-span-6">
                   <div className="glass-card relative overflow-hidden rounded-3xl p-2.5 sm:p-3">
-                    <div className="overflow-hidden rounded-2xl bg-[#040706]">
+                    <div className="overflow-hidden rounded-2xl bg-[#080312]">
                       <img
                         src={storeConfig.heroImage}
                         alt={storeConfig.heroTitle}
@@ -865,10 +865,10 @@ export default function App() {
                       className="glass-card glass-card-hover flex flex-col items-start justify-between rounded-3xl p-6 text-right"
                     >
                       <div className="flex w-full items-center justify-between">
-                        <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#34D399]/35 bg-[#072A1E]/50">
+                        <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#C084FC]/35 bg-[#1B0936]/50">
                           {categoryIcons[idx]}
                         </span>
-                        <span className="text-xs font-medium text-[#34D399] tabular-nums">
+                        <span className="text-xs font-medium text-[#C084FC] tabular-nums">
                           {count} منتجات
                         </span>
                       </div>
@@ -908,13 +908,13 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setSelectedCategory('all')}
-                      className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#34D399]/35 bg-[#072A1E]/55 px-3.5 py-1.5 text-xs font-bold text-[#34D399] hover:border-[#34D399]"
+                      className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#C084FC]/35 bg-[#1B0936]/55 px-3.5 py-1.5 text-xs font-bold text-[#C084FC] hover:border-[#C084FC]"
                     >
                       <ArrowRight className="h-3.5 w-3.5" />
                       <span>رجوع لكل المنتجات</span>
                     </button>
                   )}
-                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#34D399]/20 bg-[#040706]/55 p-1.5">
+                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#C084FC]/20 bg-[#080312]/55 p-1.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -923,7 +923,7 @@ export default function App() {
                       }}
                       className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                         selectedCategory === 'all' && !wishlistOnly
-                          ? 'bg-[#34D399] text-[#040706]'
+                          ? 'bg-[#C084FC] text-[#080312]'
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
@@ -939,7 +939,7 @@ export default function App() {
                         }}
                         className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                           selectedCategory === cat.id && !wishlistOnly
-                            ? 'bg-[#34D399] text-[#040706]'
+                            ? 'bg-[#C084FC] text-[#080312]'
                             : 'text-slate-300 hover:text-white'
                         }`}
                       >
@@ -966,7 +966,7 @@ export default function App() {
               <div className="glass-card mb-7 space-y-4 rounded-3xl p-4 sm:p-5">
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                   <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#34D399]" />
+                    <Search className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#C084FC]" />
                     <input
                       type="search"
                       value={productSearch}
@@ -986,7 +986,7 @@ export default function App() {
                                     .slice(0, 3)
                                     .join('، ')})...`
                       }
-                      className="min-h-[46px] w-full rounded-2xl border border-[#34D399]/25 bg-[#040706]/60 pr-10 pl-10 text-sm text-white placeholder-slate-400 transition-colors focus:border-[#34D399] focus:outline-none"
+                      className="min-h-[46px] w-full rounded-2xl border border-[#C084FC]/25 bg-[#080312]/60 pr-10 pl-10 text-sm text-white placeholder-slate-400 transition-colors focus:border-[#C084FC] focus:outline-none"
                     />
                     {productSearch && (
                       <button
@@ -1006,7 +1006,7 @@ export default function App() {
                       htmlFor="price-sort-select"
                       className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-300"
                     >
-                      <ArrowUpDown className="h-3.5 w-3.5 text-[#34D399]" />
+                      <ArrowUpDown className="h-3.5 w-3.5 text-[#C084FC]" />
                       <span>الترتيب:</span>
                     </label>
                     <select
@@ -1016,7 +1016,7 @@ export default function App() {
                         setPriceSort(e.target.value as 'default' | 'price-asc' | 'price-desc')
                       }
                       aria-label="ترتيب المنتجات حسب السعر"
-                      className="min-h-[46px] flex-1 rounded-2xl border border-[#34D399]/25 bg-[#040706]/60 px-3.5 text-xs font-medium text-white transition-colors focus:border-[#34D399] focus:outline-none sm:min-w-[195px]"
+                      className="min-h-[46px] flex-1 rounded-2xl border border-[#C084FC]/25 bg-[#080312]/60 px-3.5 text-xs font-medium text-white transition-colors focus:border-[#C084FC] focus:outline-none sm:min-w-[195px]"
                     >
                       <option value="default">الترتيب الافتراضي</option>
                       <option value="price-asc">السعر: من الأقل للأعلى</option>
@@ -1026,14 +1026,14 @@ export default function App() {
                 </div>
 
                 {/* شريط تصفية الميزانية (أقل سعر - أعلى سعر) */}
-                <div className="border-t border-[#34D399]/15 pt-4">
+                <div className="border-t border-[#C084FC]/15 pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="flex items-center gap-1.5 font-bold text-white">
-                        <SlidersHorizontal className="h-3.5 w-3.5 text-[#34D399]" />
+                        <SlidersHorizontal className="h-3.5 w-3.5 text-[#C084FC]" />
                         <span>تصفية حسب الميزانية:</span>
                       </span>
-                      <span className="rounded-lg border border-[#34D399]/30 bg-[#072A1E]/60 px-2.5 py-1 font-bold text-[#34D399] tabular-nums">
+                      <span className="rounded-lg border border-[#C084FC]/30 bg-[#1B0936]/60 px-2.5 py-1 font-bold text-[#C084FC] tabular-nums">
                         من {FORMAT_PRICE(effectiveMinPrice)} إلى {FORMAT_PRICE(effectiveMaxPrice)}
                       </span>
                     </div>
@@ -1043,7 +1043,7 @@ export default function App() {
                         <>
                           <p className="text-xs text-slate-300 tabular-nums">
                             عرض{' '}
-                            <span className="font-bold text-[#34D399]">
+                            <span className="font-bold text-[#C084FC]">
                               {visibleProducts.length}
                             </span>{' '}
                             من أصل {storeConfig.products.length} منتج
@@ -1051,7 +1051,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleResetFilters}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#34D399]/30 px-2.5 py-1 text-[11px] font-bold text-[#34D399] transition-colors hover:border-[#34D399] hover:bg-[#34D399]/10"
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#C084FC]/30 px-2.5 py-1 text-[11px] font-bold text-[#C084FC] transition-colors hover:border-[#C084FC] hover:bg-[#C084FC]/10"
                           >
                             <RefreshCw className="h-3 w-3" />
                             <span>إعادة ضبط</span>
@@ -1121,18 +1121,18 @@ export default function App() {
 
                 {/* حاسبة مقاس العجلة المناسب لطول العميل */}
                 {isBikeCatalog && (
-                  <div className="border-t border-[#34D399]/15 pt-4">
+                  <div className="border-t border-[#C084FC]/15 pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setSizeCalcOpen((prev) => !prev)}
                         className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
                           sizeCalcOpen || activeWheelSizeFilter
-                            ? 'border-[#34D399] bg-[#072A1E]/75 text-[#34D399]'
-                            : 'border-[#34D399]/30 bg-[#040706]/50 text-slate-200 hover:border-[#34D399]'
+                            ? 'border-[#C084FC] bg-[#1B0936]/75 text-[#C084FC]'
+                            : 'border-[#C084FC]/30 bg-[#080312]/50 text-slate-200 hover:border-[#C084FC]'
                         }`}
                       >
-                        <Ruler className="h-4 w-4 text-[#34D399]" />
+                        <Ruler className="h-4 w-4 text-[#C084FC]" />
                         <span>حاسبة مقاس العجلة المناسب لطولك</span>
                       </button>
 
@@ -1140,7 +1140,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setActiveWheelSizeFilter(null)}
-                          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border border-[#34D399]/40 bg-[#072A1E]/70 px-3 text-[11px] font-bold text-[#34D399] hover:border-[#34D399]"
+                          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border border-[#C084FC]/40 bg-[#1B0936]/70 px-3 text-[11px] font-bold text-[#C084FC] hover:border-[#C084FC]"
                         >
                           <span>مقاس مفعّل: {activeWheelSizeFilter}</span>
                           <X className="h-3.5 w-3.5" />
@@ -1149,13 +1149,13 @@ export default function App() {
                     </div>
 
                     {sizeCalcOpen && (
-                      <div className="mt-3 grid grid-cols-1 gap-4 rounded-2xl border border-[#34D399]/25 bg-[#040706]/55 p-4 lg:grid-cols-12 lg:items-center">
+                      <div className="mt-3 grid grid-cols-1 gap-4 rounded-2xl border border-[#C084FC]/25 bg-[#080312]/55 p-4 lg:grid-cols-12 lg:items-center">
                         <div className="space-y-3 lg:col-span-7">
                           <div className="flex items-center justify-between text-xs">
                             <label htmlFor="rider-height-range" className="font-bold text-white">
                               طولك بالسنتيمتر:
                             </label>
-                            <span className="rounded-lg border border-[#34D399]/30 bg-[#072A1E]/70 px-2.5 py-0.5 font-bold text-[#34D399] tabular-nums">
+                            <span className="rounded-lg border border-[#C084FC]/30 bg-[#1B0936]/70 px-2.5 py-0.5 font-bold text-[#C084FC] tabular-nums">
                               {riderHeightCm} سم
                             </span>
                           </div>
@@ -1167,7 +1167,7 @@ export default function App() {
                             step={1}
                             value={riderHeightCm}
                             onChange={(e) => setRiderHeightCm(Number(e.target.value))}
-                            className="h-2 w-full cursor-pointer accent-[#34D399]"
+                            className="h-2 w-full cursor-pointer accent-[#C084FC]"
                           />
                           <div className="flex flex-wrap gap-2">
                             {(
@@ -1183,8 +1183,8 @@ export default function App() {
                                 onClick={() => setRiderStyle(opt.id)}
                                 className={`min-h-[34px] rounded-xl border px-3 text-[11px] font-bold transition-colors ${
                                   riderStyle === opt.id
-                                    ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
-                                    : 'border-white/15 bg-white/5 text-slate-300 hover:border-[#34D399]/50'
+                                    ? 'border-[#C084FC] bg-[#C084FC]/15 text-[#C084FC]'
+                                    : 'border-white/15 bg-white/5 text-slate-300 hover:border-[#C084FC]/50'
                                 }`}
                               >
                                 {opt.label}
@@ -1193,10 +1193,10 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#34D399]/25 bg-[#072A1E]/45 p-3.5 lg:col-span-5">
+                        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#C084FC]/25 bg-[#1B0936]/45 p-3.5 lg:col-span-5">
                           <div>
                             <p className="text-[11px] text-slate-300">المقاس الأنسب لك:</p>
-                            <p className="mt-0.5 font-display text-base font-bold text-[#34D399]">
+                            <p className="mt-0.5 font-display text-base font-bold text-[#C084FC]">
                               {bikeRecommendation.wheelLabel} · {bikeRecommendation.frameSize}
                             </p>
                             <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
@@ -1235,7 +1235,7 @@ export default function App() {
 
               {visibleProducts.length === 0 ? (
                 <div className="glass-card flex flex-col items-center justify-center rounded-3xl px-6 py-14 text-center">
-                  <Search className="mb-3 h-10 w-10 text-[#34D399]/75" />
+                  <Search className="mb-3 h-10 w-10 text-[#C084FC]/75" />
                   <h3 className="font-display text-xl font-bold text-white">
                     لا توجد منتجات مطابقة للتصفية الحالية
                   </h3>
@@ -1271,7 +1271,7 @@ export default function App() {
                       key={product.id}
                       className="glass-card glass-card-hover flex flex-col overflow-hidden rounded-3xl"
                     >
-                      <div className="relative overflow-hidden bg-[#040706]">
+                      <div className="relative overflow-hidden bg-[#080312]">
                         <button
                           type="button"
                           onClick={() => setActiveProductModal(product)}
@@ -1296,7 +1296,7 @@ export default function App() {
                             className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition-colors ${
                               isWishlisted
                                 ? 'border-rose-400/70 bg-rose-500/85 text-white'
-                                : 'border-white/20 bg-[#040706]/70 text-slate-200 hover:border-[#34D399]'
+                                : 'border-white/20 bg-[#080312]/70 text-slate-200 hover:border-[#C084FC]'
                             }`}
                           >
                             <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
@@ -1308,8 +1308,8 @@ export default function App() {
                             title={isCompared ? 'محدد للمقارنة' : 'مقارنة المنتج'}
                             className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition-colors ${
                               isCompared
-                                ? 'border-[#34D399] bg-[#34D399] text-[#040706]'
-                                : 'border-white/20 bg-[#040706]/70 text-slate-200 hover:border-[#34D399]'
+                                ? 'border-[#C084FC] bg-[#C084FC] text-[#080312]'
+                                : 'border-white/20 bg-[#080312]/70 text-slate-200 hover:border-[#C084FC]'
                             }`}
                           >
                             <Scale className="h-4 w-4" />
@@ -1317,7 +1317,7 @@ export default function App() {
                         </div>
 
                         {isOut && (
-                          <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-[#040706]/85 px-2.5 py-1 text-[11px] font-bold text-red-300">
+                          <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-[#080312]/85 px-2.5 py-1 text-[11px] font-bold text-red-300">
                             نفد من المخزون
                           </div>
                         )}
@@ -1326,7 +1326,7 @@ export default function App() {
                       <div className="flex flex-1 flex-col justify-between p-5">
                         <div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-                            <span className="text-[#34D399]">{product.categoryLabel}</span>
+                            <span className="text-[#C084FC]">{product.categoryLabel}</span>
                             {avgRating && (
                               <>
                                 <span aria-hidden="true">·</span>
@@ -1348,7 +1348,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setActiveProductModal(product)}
-                              className="text-right hover:text-[#34D399] transition-colors"
+                              className="text-right hover:text-[#C084FC] transition-colors"
                             >
                               {product.name}
                             </button>
@@ -1359,8 +1359,8 @@ export default function App() {
                           </p>
                         </div>
 
-                        <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#34D399]/15 pt-4">
-                          <span className="text-lg font-bold text-[#34D399] tabular-nums">
+                        <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#C084FC]/15 pt-4">
+                          <span className="text-lg font-bold text-[#C084FC] tabular-nums">
                             {FORMAT_PRICE(product.price)}
                           </span>
 
@@ -1411,7 +1411,7 @@ export default function App() {
               <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
                 {storeConfig.whyUs.map((item) => (
                   <div key={item.id} className="glass-card rounded-3xl p-6">
-                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#34D399]/35 bg-[#072A1E]/55">
+                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#C084FC]/35 bg-[#1B0936]/55">
                       {renderWhyIcon(item.icon)}
                     </div>
                     <h3 className="font-display text-xl font-bold text-white">
@@ -1442,12 +1442,12 @@ export default function App() {
                 {storeConfig.testimonials.map((t) => (
                   <blockquote key={t.id} className="glass-card flex flex-col justify-between rounded-3xl p-6">
                     <div>
-                      <p className="text-xs font-medium text-[#34D399]">{t.metric}</p>
+                      <p className="text-xs font-medium text-[#C084FC]">{t.metric}</p>
                       <p className="mt-3 text-sm leading-relaxed text-slate-100">
                         “{t.quote}”
                       </p>
                     </div>
-                    <footer className="mt-5 border-t border-[#34D399]/15 pt-4">
+                    <footer className="mt-5 border-t border-[#C084FC]/15 pt-4">
                       <p className="text-sm font-bold text-white">{t.name}</p>
                       <p className="mt-0.5 text-xs text-slate-400">{t.role}</p>
                     </footer>
@@ -1471,12 +1471,12 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setInboxOpen(true)}
-                      className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#F5C953]/55 bg-[#040706]/95 px-4 text-xs font-bold text-[#F5C953] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#F5C953] hover:bg-[#072A1E]"
+                      className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#F5C953]/55 bg-[#080312]/95 px-4 text-xs font-bold text-[#F5C953] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#F5C953] hover:bg-[#1B0936]"
                     >
                       <Inbox className="h-4 w-4" />
                       <span>الطلبات والدعم</span>
                       {inboxBadgeCount > 0 && (
-                        <span className="rounded-full bg-[#F5C953] px-1.5 py-0.5 text-[10px] font-bold text-[#040706] tabular-nums">
+                        <span className="rounded-full bg-[#F5C953] px-1.5 py-0.5 text-[10px] font-bold text-[#080312] tabular-nums">
                           {inboxBadgeCount}
                         </span>
                       )}
@@ -1485,7 +1485,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setSupportChatOpen(true)}
-                      className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#34D399]/55 bg-[#072A1E]/95 px-4 text-xs font-bold text-[#34D399] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#34D399] hover:bg-[#0F5132]"
+                      className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl border border-[#C084FC]/55 bg-[#1B0936]/95 px-4 text-xs font-bold text-[#C084FC] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all hover:border-[#C084FC] hover:bg-[#3B0764]"
                     >
                       <Headphones className="h-4 w-4" />
                       <span>الدعم المباشر</span>
@@ -1515,7 +1515,7 @@ export default function App() {
                   aria-label="رجوع للأعلى"
                   aria-hidden={!showScrollTop}
                   tabIndex={showScrollTop ? 0 : -1}
-                  className={`flex h-11 items-center gap-1.5 rounded-2xl border border-[#34D399]/45 bg-[#040706]/95 px-4 text-xs font-bold text-[#34D399] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all duration-200 hover:border-[#34D399] hover:bg-[#072A1E] ${
+                  className={`flex h-11 items-center gap-1.5 rounded-2xl border border-[#C084FC]/45 bg-[#080312]/95 px-4 text-xs font-bold text-[#C084FC] shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all duration-200 hover:border-[#C084FC] hover:bg-[#1B0936] ${
                     showScrollTop
                       ? 'pointer-events-auto translate-y-0 opacity-100'
                       : 'pointer-events-none translate-y-2 opacity-0'
@@ -1531,7 +1531,7 @@ export default function App() {
       </main>
 
       {/* فوتر مختصر */}
-      <footer className="border-t border-[#34D399]/20 bg-[#040706]/90">
+      <footer className="border-t border-[#C084FC]/20 bg-[#080312]/90">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-4 px-4 py-6 text-xs text-slate-400 md:grid-cols-3 md:px-6">
           <div className="flex items-center justify-center gap-3 md:justify-start">
             <span className="font-display text-base font-bold text-white">
@@ -1549,7 +1549,7 @@ export default function App() {
             {activeSupportPhone && (
               <a
                 href={`tel:${activeSupportPhone}`}
-                className="flex items-center gap-1.5 text-[#34D399] hover:underline"
+                className="flex items-center gap-1.5 text-[#C084FC] hover:underline"
               >
                 <Phone className="h-3.5 w-3.5" />
                 <span>الدعم:</span>
@@ -1563,23 +1563,23 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleScrollToProducts('all')}
-                  className="hover:text-[#34D399] transition-colors"
+                  className="hover:text-[#C084FC] transition-colors"
                 >
                   المنتجات
                 </button>
                 <button
                   type="button"
                   onClick={handleScrollToTree}
-                  className="flex items-center gap-1 hover:text-[#34D399] transition-colors"
+                  className="flex items-center gap-1 hover:text-[#C084FC] transition-colors"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-[#34D399]" />
+                  <Sparkles className="h-3.5 w-3.5 text-[#C084FC]" />
                   <span>شجرة الزوار</span>
                 </button>
                 {!isAdmin && (
                   <button
                     type="button"
                     onClick={() => setSupportChatOpen(true)}
-                    className="flex items-center gap-1 text-[#34D399] hover:underline"
+                    className="flex items-center gap-1 text-[#C084FC] hover:underline"
                   >
                     <Headphones className="h-3.5 w-3.5" />
                     <span>شات الدعم</span>
@@ -1590,7 +1590,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setInboxOpen(true)}
-                      className="flex items-center gap-1.5 rounded-lg border border-[#F5C953]/40 bg-[#072A1E]/40 px-3 py-1.5 text-[#F5C953] hover:border-[#F5C953]"
+                      className="flex items-center gap-1.5 rounded-lg border border-[#F5C953]/40 bg-[#1B0936]/40 px-3 py-1.5 text-[#F5C953] hover:border-[#F5C953]"
                     >
                       <Inbox className="h-3.5 w-3.5" />
                       <span>الطلبات والدعم</span>
@@ -1598,7 +1598,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setCustomizerOpen(true)}
-                      className="flex items-center gap-1.5 rounded-lg border border-[#34D399]/40 bg-[#072A1E]/40 px-3 py-1.5 text-[#34D399] hover:border-[#34D399]"
+                      className="flex items-center gap-1.5 rounded-lg border border-[#C084FC]/40 bg-[#1B0936]/40 px-3 py-1.5 text-[#C084FC] hover:border-[#C084FC]"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                       <span>تبديل النشاط التجاري</span>

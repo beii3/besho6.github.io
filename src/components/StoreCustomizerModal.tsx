@@ -359,9 +359,9 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="glass-card flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl"
       >
-        <div className="flex items-center justify-between border-b border-[#34D399]/20 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-[#C084FC]/20 px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <RefreshCw className="h-5 w-5 text-[#34D399]" />
+            <RefreshCw className="h-5 w-5 text-[#C084FC]" />
             <h2 className="font-display text-xl font-bold text-white">
               لوحة إدارة المتجر والمنتجات
             </h2>
@@ -370,7 +370,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-bold text-slate-200 hover:border-[#34D399] hover:text-white"
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-bold text-slate-200 hover:border-[#C084FC] hover:text-white"
             >
               <ArrowRight className="h-4 w-4" />
               <span>رجوع</span>
@@ -379,7 +379,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white hover:border-[#34D399]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white hover:border-[#C084FC]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -387,13 +387,13 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
         </div>
 
         {/* التبويبات */}
-        <div className="flex flex-wrap gap-2 border-b border-[#34D399]/15 bg-[#040706]/60 px-6 py-3">
+        <div className="flex flex-wrap gap-2 border-b border-[#C084FC]/15 bg-[#080312]/60 px-6 py-3">
           <button
             type="button"
             onClick={() => setTab('presets')}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               tab === 'presets'
-                ? 'bg-[#34D399] text-[#040706]'
+                ? 'bg-[#C084FC] text-[#080312]'
                 : 'border border-white/15 text-slate-300 hover:text-white'
             }`}
           >
@@ -404,7 +404,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
             onClick={() => setTab('products')}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               tab === 'products'
-                ? 'bg-[#34D399] text-[#040706]'
+                ? 'bg-[#C084FC] text-[#080312]'
                 : 'border border-white/15 text-slate-300 hover:text-white'
             }`}
           >
@@ -415,7 +415,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
             onClick={() => setTab('coupons')}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               tab === 'coupons'
-                ? 'bg-[#34D399] text-[#040706]'
+                ? 'bg-[#C084FC] text-[#080312]'
                 : 'border border-white/15 text-slate-300 hover:text-white'
             }`}
           >
@@ -429,7 +429,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
             }}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               tab === 'json'
-                ? 'bg-[#34D399] text-[#040706]'
+                ? 'bg-[#C084FC] text-[#080312]'
                 : 'border border-white/15 text-slate-300 hover:text-white'
             }`}
           >
@@ -456,13 +456,13 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                   onClick={() => switchPreset('bikes')}
                   className={`flex flex-col items-start gap-3 rounded-2xl border p-4 text-right transition-all ${
                     draft.presetId === 'bikes'
-                      ? 'border-[#34D399] bg-[#34D399]/15 shadow-[0_0_24px_rgba(52,211,153,0.2)]'
-                      : 'border-[#34D399]/20 bg-[#040706]/60 hover:border-[#34D399]/50'
+                      ? 'border-[#C084FC] bg-[#C084FC]/15 shadow-[0_0_24px_rgba(192,132,252,0.2)]'
+                      : 'border-[#C084FC]/20 bg-[#080312]/60 hover:border-[#C084FC]/50'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between">
-                    <Bike className="h-6 w-6 text-[#34D399]" />
-                    {draft.presetId === 'bikes' && <Check className="h-4 w-4 text-[#34D399]" />}
+                    <Bike className="h-6 w-6 text-[#C084FC]" />
+                    {draft.presetId === 'bikes' && <Check className="h-4 w-4 text-[#C084FC]" />}
                   </div>
                   <div>
                     <h3 className="font-display text-lg font-bold text-white">متجر عجل Trinx و Galaxy</h3>
@@ -477,13 +477,13 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                   onClick={() => switchPreset('cctv')}
                   className={`flex flex-col items-start gap-3 rounded-2xl border p-4 text-right transition-all ${
                     draft.presetId === 'cctv'
-                      ? 'border-[#34D399] bg-[#34D399]/15 shadow-[0_0_24px_rgba(52,211,153,0.2)]'
-                      : 'border-[#34D399]/20 bg-[#040706]/60 hover:border-[#34D399]/50'
+                      ? 'border-[#C084FC] bg-[#C084FC]/15 shadow-[0_0_24px_rgba(192,132,252,0.2)]'
+                      : 'border-[#C084FC]/20 bg-[#080312]/60 hover:border-[#C084FC]/50'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between">
-                    <Shield className="h-6 w-6 text-[#34D399]" />
-                    {draft.presetId === 'cctv' && <Check className="h-4 w-4 text-[#34D399]" />}
+                    <Shield className="h-6 w-6 text-[#C084FC]" />
+                    {draft.presetId === 'cctv' && <Check className="h-4 w-4 text-[#C084FC]" />}
                   </div>
                   <div>
                     <h3 className="font-display text-lg font-bold text-white">كاميرات مراقبة</h3>
@@ -498,13 +498,13 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                   onClick={() => switchPreset('supermarket')}
                   className={`flex flex-col items-start gap-3 rounded-2xl border p-4 text-right transition-all ${
                     draft.presetId === 'supermarket'
-                      ? 'border-[#34D399] bg-[#34D399]/15 shadow-[0_0_24px_rgba(52,211,153,0.2)]'
-                      : 'border-[#34D399]/20 bg-[#040706]/60 hover:border-[#34D399]/50'
+                      ? 'border-[#C084FC] bg-[#C084FC]/15 shadow-[0_0_24px_rgba(192,132,252,0.2)]'
+                      : 'border-[#C084FC]/20 bg-[#080312]/60 hover:border-[#C084FC]/50'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between">
-                    <ShoppingBag className="h-6 w-6 text-[#34D399]" />
-                    {draft.presetId === 'supermarket' && <Check className="h-4 w-4 text-[#34D399]" />}
+                    <ShoppingBag className="h-6 w-6 text-[#C084FC]" />
+                    {draft.presetId === 'supermarket' && <Check className="h-4 w-4 text-[#C084FC]" />}
                   </div>
                   <div>
                     <h3 className="font-display text-lg font-bold text-white">سوبر ماركت</h3>
@@ -519,13 +519,13 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                   onClick={() => switchPreset('electronics')}
                   className={`flex flex-col items-start gap-3 rounded-2xl border p-4 text-right transition-all ${
                     draft.presetId === 'electronics'
-                      ? 'border-[#34D399] bg-[#34D399]/15 shadow-[0_0_24px_rgba(52,211,153,0.2)]'
-                      : 'border-[#34D399]/20 bg-[#040706]/60 hover:border-[#34D399]/50'
+                      ? 'border-[#C084FC] bg-[#C084FC]/15 shadow-[0_0_24px_rgba(192,132,252,0.2)]'
+                      : 'border-[#C084FC]/20 bg-[#080312]/60 hover:border-[#C084FC]/50'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between">
-                    <Smartphone className="h-6 w-6 text-[#34D399]" />
-                    {draft.presetId === 'electronics' && <Check className="h-4 w-4 text-[#34D399]" />}
+                    <Smartphone className="h-6 w-6 text-[#C084FC]" />
+                    {draft.presetId === 'electronics' && <Check className="h-4 w-4 text-[#C084FC]" />}
                   </div>
                   <div>
                     <h3 className="font-display text-lg font-bold text-white">إلكترونيات ذكية</h3>
@@ -536,7 +536,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                 </button>
               </div>
 
-              <div className="rounded-2xl border border-[#34D399]/20 bg-[#040706]/55 p-4">
+              <div className="rounded-2xl border border-[#C084FC]/20 bg-[#080312]/55 p-4">
                 <label className="mb-1.5 block text-xs font-medium text-slate-300">
                   تعديل اسم المتجر الحالي مباشرة:
                 </label>
@@ -556,7 +556,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                         }, 300);
                       }
                     }}
-                    className="min-h-[42px] flex-1 rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-sm text-white focus:border-[#34D399] focus:outline-none"
+                    className="min-h-[42px] flex-1 rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-sm text-white focus:border-[#C084FC] focus:outline-none"
                   />
                 </div>
               </div>
@@ -567,7 +567,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
             <div className="space-y-5">
               <form
                 onSubmit={handleSaveProduct}
-                className="space-y-3 rounded-2xl border border-[#34D399]/20 bg-[#040706]/60 p-4"
+                className="space-y-3 rounded-2xl border border-[#C084FC]/20 bg-[#080312]/60 p-4"
               >
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-white">
@@ -591,7 +591,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                     value={prodName}
                     onChange={(e) => setProdName(e.target.value)}
                     placeholder="اسم المنتج"
-                    className="min-h-[42px] rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    className="min-h-[42px] rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                   />
                   <input
                     type="number"
@@ -600,12 +600,12 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                     value={prodPrice}
                     onChange={(e) => setProdPrice(e.target.value)}
                     placeholder="السعر (ج.م)"
-                    className="min-h-[42px] rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    className="min-h-[42px] rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                   />
                   <select
                     value={prodCategory}
                     onChange={(e) => setProdCategory(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-[#34D399]/25 bg-[#040706] px-3 text-sm text-white focus:border-[#34D399] focus:outline-none"
+                    className="min-h-[42px] rounded-xl border border-[#C084FC]/25 bg-[#080312] px-3 text-sm text-white focus:border-[#C084FC] focus:outline-none"
                   >
                     {draft.categories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -618,7 +618,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                     value={prodBadge}
                     onChange={(e) => setProdBadge(e.target.value)}
                     placeholder="شارة اختيارية (مثلاً: الأكثر مبيعاً)"
-                    className="min-h-[42px] rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    className="min-h-[42px] rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                   />
                 </div>
 
@@ -627,7 +627,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                   value={prodShortSpec}
                   onChange={(e) => setProdShortSpec(e.target.value)}
                   placeholder="وصف مختصر يظهر على الكارت (مثلاً: الخامة أو المقاس · الضمان · أبرز ميزة)"
-                  className="min-h-[42px] w-full rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                 />
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -636,28 +636,28 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                     value={prodDescription}
                     onChange={(e) => setProdDescription(e.target.value)}
                     placeholder="الوصف التفصيلي للمنتج..."
-                    className="w-full rounded-xl border border-[#34D399]/25 bg-white/5 p-3 text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    className="w-full rounded-xl border border-[#C084FC]/25 bg-white/5 p-3 text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                   />
                   <textarea
                     rows={2}
                     value={prodSpecsText}
                     onChange={(e) => setProdSpecsText(e.target.value)}
                     placeholder="المواصفات (كل ميزة في سطر جديد أو مفصولة بفاصلة)"
-                    className="w-full rounded-xl border border-[#34D399]/25 bg-white/5 p-3 text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    className="w-full rounded-xl border border-[#C084FC]/25 bg-white/5 p-3 text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                   />
                   <input
                     type="text"
                     value={prodSizesText}
                     onChange={(e) => setProdSizesText(e.target.value)}
                     placeholder="المقاسات المتاحة (مفصولة بفاصلة، مثلاً: 26&quot;, 27.5&quot;, 29&quot;)"
-                    className="min-h-[40px] rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    className="min-h-[40px] rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                   />
                   <input
                     type="text"
                     value={prodColorsText}
                     onChange={(e) => setProdColorsText(e.target.value)}
                     placeholder="الألوان المتاحة (مفصولة بفاصلة، مثلاً: أسود مطفي، أخضر، أزرق)"
-                    className="min-h-[40px] rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    className="min-h-[40px] rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                   />
                 </div>
 
@@ -668,9 +668,9 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                     value={prodImage}
                     onChange={(e) => setProdImage(e.target.value)}
                     placeholder="رابط صورة المنتج أو ارفع صورة..."
-                    className="min-h-[40px] min-w-[200px] flex-1 rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-left text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                    className="min-h-[40px] min-w-[200px] flex-1 rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-left text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                   />
-                  <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#34D399]/35 bg-[#072A1E]/60 px-3 text-xs font-bold text-[#34D399] hover:border-[#34D399]">
+                  <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#C084FC]/35 bg-[#1B0936]/60 px-3 text-xs font-bold text-[#C084FC] hover:border-[#C084FC]">
                     <ImagePlus className="h-3.5 w-3.5" />
                     <span>رفع صورة</span>
                     <input
@@ -695,7 +695,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                       type="checkbox"
                       checked={prodInStock}
                       onChange={(e) => setProdInStock(e.target.checked)}
-                      className="h-4 w-4 accent-[#34D399]"
+                      className="h-4 w-4 accent-[#C084FC]"
                     />
                     <span>متاح بالمخزون</span>
                   </label>
@@ -725,17 +725,17 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                           src={p.image}
                           alt={p.name}
                           referrerPolicy="no-referrer"
-                          className="h-11 w-11 shrink-0 rounded-lg bg-[#040706] object-cover"
+                          className="h-11 w-11 shrink-0 rounded-lg bg-[#080312] object-cover"
                         />
                         <div className="min-w-0">
                           <p className="truncate text-sm font-bold text-white">{p.name}</p>
                           <p className="text-xs text-slate-400">
                             {p.categoryLabel} ·{' '}
-                            <span className="font-bold text-[#34D399] tabular-nums">
+                            <span className="font-bold text-[#C084FC] tabular-nums">
                               {FORMAT_PRICE(p.price)}
                             </span>{' '}
                             ·{' '}
-                            <span className={isOut ? 'text-red-300' : 'text-emerald-300'}>
+                            <span className={isOut ? 'text-red-300' : 'text-purple-300'}>
                               {isOut ? 'نفد من المخزون' : 'متاح'}
                             </span>
                           </p>
@@ -748,7 +748,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                           onClick={() => handleToggleStock(p.id)}
                           className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
                             isOut
-                              ? 'border-[#34D399]/40 bg-[#072A1E]/60 text-[#34D399]'
+                              ? 'border-[#C084FC]/40 bg-[#1B0936]/60 text-[#C084FC]'
                               : 'border-amber-400/35 bg-amber-500/10 text-amber-200'
                           }`}
                         >
@@ -758,7 +758,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                           type="button"
                           onClick={() => startEditProduct(p)}
                           aria-label={`تعديل ${p.name}`}
-                          className="rounded-lg border border-white/15 p-2 text-slate-200 hover:border-[#34D399] hover:text-[#34D399]"
+                          className="rounded-lg border border-white/15 p-2 text-slate-200 hover:border-[#C084FC] hover:text-[#C084FC]"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -782,7 +782,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
             <div className="space-y-5">
               <form
                 onSubmit={handleAddCoupon}
-                className="grid grid-cols-1 gap-3 rounded-2xl border border-[#34D399]/20 bg-[#040706]/60 p-4 sm:grid-cols-2"
+                className="grid grid-cols-1 gap-3 rounded-2xl border border-[#C084FC]/20 bg-[#080312]/60 p-4 sm:grid-cols-2"
               >
                 <input
                   type="text"
@@ -791,12 +791,12 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                   placeholder="كود الخصم (مثلاً: BIKE15)"
-                  className="min-h-[42px] rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-left text-sm uppercase text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[42px] rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-left text-sm uppercase text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                 />
                 <select
                   value={couponType}
                   onChange={(e) => setCouponType(e.target.value as 'percent' | 'fixed')}
-                  className="min-h-[42px] rounded-xl border border-[#34D399]/25 bg-[#040706] px-3 text-sm text-white focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[42px] rounded-xl border border-[#C084FC]/25 bg-[#080312] px-3 text-sm text-white focus:border-[#C084FC] focus:outline-none"
                 >
                   <option value="percent">نسبة مئوية (%)</option>
                   <option value="fixed">مبلغ ثابت (ج.م)</option>
@@ -809,7 +809,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                   value={couponValue}
                   onChange={(e) => setCouponValue(e.target.value)}
                   placeholder={couponType === 'percent' ? 'نسبة الخصم %' : 'قيمة الخصم بالجنيه'}
-                  className="min-h-[42px] rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[42px] rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                 />
                 <input
                   type="number"
@@ -817,7 +817,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                   value={couponMinSubtotal}
                   onChange={(e) => setCouponMinSubtotal(e.target.value)}
                   placeholder="الحد الأدنى للطلب (ج.م)"
-                  className="min-h-[42px] rounded-xl border border-[#34D399]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[42px] rounded-xl border border-[#C084FC]/25 bg-white/5 px-3 text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -841,7 +841,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <span dir="ltr" className="font-mono text-sm font-bold text-[#34D399]">
+                          <span dir="ltr" className="font-mono text-sm font-bold text-[#C084FC]">
                             {coupon.code}
                           </span>
                           <span className="text-xs text-slate-300">
@@ -861,7 +861,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                           onClick={() => handleToggleCoupon(coupon.code)}
                           className={`rounded-lg border px-3 py-1 text-xs font-bold ${
                             coupon.active
-                              ? 'border-[#34D399]/40 bg-[#072A1E]/60 text-[#34D399]'
+                              ? 'border-[#C084FC]/40 bg-[#1B0936]/60 text-[#C084FC]'
                               : 'border-white/15 text-slate-400'
                           }`}
                         >
@@ -898,7 +898,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                 rows={12}
                 value={jsonText}
                 onChange={(e) => setJsonText(e.target.value)}
-                className="w-full rounded-2xl border border-[#34D399]/25 bg-[#040706]/90 p-4 font-mono text-xs text-emerald-100 focus:border-[#34D399] focus:outline-none"
+                className="w-full rounded-2xl border border-[#C084FC]/25 bg-[#080312]/90 p-4 font-mono text-xs text-purple-100 focus:border-[#C084FC] focus:outline-none"
               />
               <button
                 type="button"

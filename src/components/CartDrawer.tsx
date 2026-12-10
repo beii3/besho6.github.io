@@ -165,19 +165,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="عربة التسوق"
-        className="flex h-full w-full max-w-md flex-col border-r border-[#34D399]/25 bg-[#040706]/95 shadow-2xl"
+        className="flex h-full w-full max-w-md flex-col border-r border-[#C084FC]/25 bg-[#080312]/95 shadow-2xl"
       >
         {/* رأس السلة */}
-        <div className="flex items-center justify-between border-b border-[#34D399]/20 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#C084FC]/20 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="h-5 w-5 text-[#34D399]" />
+            <ShoppingBag className="h-5 w-5 text-[#C084FC]" />
             <h2 className="font-display text-xl font-bold text-white">عربة التسوق</h2>
           </div>
           <button
             type="button"
             onClick={resetAndClose}
             aria-label="إغلاق عربة التسوق"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#34D399]/50 hover:text-white"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#C084FC]/50 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -187,15 +187,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         <div className="flex-1 overflow-y-auto p-5">
           {checkoutStep === 'done' ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-[#34D399]/45 bg-[#34D399]/15">
-                <CheckCircle2 className="h-8 w-8 text-[#34D399]" />
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-[#C084FC]/45 bg-[#C084FC]/15">
+                <CheckCircle2 className="h-8 w-8 text-[#C084FC]" />
               </div>
               <h3 className="font-display text-2xl font-bold text-white">
                 تم إرسال طلبك بنجاح
               </h3>
               <p className="mt-2 text-sm text-slate-300">
                 رقم الطلب الخاص بك:{' '}
-                <span className="font-bold text-[#34D399] tabular-nums">{orderNumber}</span>
+                <span className="font-bold text-[#C084FC] tabular-nums">{orderNumber}</span>
               </p>
               {lastEta && (
                 <p className="mt-1 text-xs font-bold text-[#F5C953]">
@@ -208,7 +208,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               {supportPhone && (
                 <a
                   href={`tel:${supportPhone}`}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#34D399]/35 bg-[#072A1E]/55 px-4 py-2 text-xs font-bold text-[#34D399] hover:border-[#34D399]"
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#C084FC]/35 bg-[#1B0936]/55 px-4 py-2 text-xs font-bold text-[#C084FC] hover:border-[#C084FC]"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   <span dir="ltr">رقم الدعم المباشر: {supportPhone}</span>
@@ -222,7 +222,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       resetAndClose();
                       onOpenMyOrders();
                     }}
-                    className="flex min-h-[46px] items-center gap-2 rounded-xl border border-[#34D399]/45 bg-[#072A1E]/70 px-5 py-2.5 text-sm font-bold text-[#34D399] hover:border-[#34D399]"
+                    className="flex min-h-[46px] items-center gap-2 rounded-xl border border-[#C084FC]/45 bg-[#1B0936]/70 px-5 py-2.5 text-sm font-bold text-[#C084FC] hover:border-[#C084FC]"
                   >
                     <Package className="h-4 w-4" />
                     <span>متابعة طلباتي</span>
@@ -239,8 +239,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
           ) : detailedItems.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#34D399]/25 bg-[#072A1E]/30">
-                <ShoppingBag className="h-8 w-8 text-[#34D399]" />
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#C084FC]/25 bg-[#1B0936]/30">
+                <ShoppingBag className="h-8 w-8 text-[#C084FC]" />
               </div>
               <p className="font-display text-xl font-semibold text-white">
                 عربة التسوق فارغة حالياً
@@ -268,10 +268,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
               )}
 
-              <div className="rounded-2xl border border-[#34D399]/20 bg-[#072A1E]/25 p-4 text-sm text-slate-200">
+              <div className="rounded-2xl border border-[#C084FC]/20 bg-[#1B0936]/25 p-4 text-sm text-slate-200">
                 <div className="flex items-center justify-between">
                   <span>إجمالي الطلب المستحق:</span>
-                  <span className="font-bold text-[#34D399] tabular-nums">
+                  <span className="font-bold text-[#C084FC] tabular-nums">
                     {FORMAT_PRICE(total)}
                   </span>
                 </div>
@@ -290,7 +290,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="الاسم ثلاثي"
-                  className="min-h-[44px] w-full rounded-xl border border-[#34D399]/25 bg-white/5 px-4 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#C084FC]/25 bg-white/5 px-4 text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                 />
               </div>
 
@@ -305,7 +305,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="010xxxxxxxx"
-                  className="min-h-[44px] w-full rounded-xl border border-[#34D399]/25 bg-white/5 px-4 text-left text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#C084FC]/25 bg-white/5 px-4 text-left text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                 />
               </div>
 
@@ -316,7 +316,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <select
                   value={governorateId}
                   onChange={(e) => setGovernorateId(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[#34D399]/25 bg-[#040706] px-3 text-sm text-white focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#C084FC]/25 bg-[#080312] px-3 text-sm text-white focus:border-[#C084FC] focus:outline-none"
                 >
                   {GOVERNORATE_SHIPPING_RATES.map((gov) => (
                     <option key={gov.id} value={gov.id}>
@@ -337,7 +337,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="المركز / الحي، الشارع، رقم العقار"
-                  className="w-full rounded-xl border border-[#34D399]/25 bg-white/5 p-3 text-sm text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                  className="w-full rounded-xl border border-[#C084FC]/25 bg-white/5 p-3 text-sm text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                 />
               </div>
 
@@ -351,27 +351,27 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="مثلاً: التواصل بعد الساعة 5 مساءً، تغليف إضافي..."
-                  className="min-h-[42px] w-full rounded-xl border border-[#34D399]/25 bg-white/5 px-4 text-xs text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-[#C084FC]/25 bg-white/5 px-4 text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                 />
               </div>
             </form>
           ) : (
             <div className="space-y-3.5">
               {isSyncedToAccount && (
-                <p className="text-xs text-[#34D399]/90">
+                <p className="text-xs text-[#C084FC]/90">
                   عربة التسوق محفوظة ومزامنة تلقائياً مع حسابك.
                 </p>
               )}
               {detailedItems.map(({ product, quantity, selectedSize, selectedColor }) => (
                 <div
                   key={product.id}
-                  className="flex gap-3.5 rounded-2xl border border-[#34D399]/20 bg-[#072A1E]/25 p-3"
+                  className="flex gap-3.5 rounded-2xl border border-[#C084FC]/20 bg-[#1B0936]/25 p-3"
                 >
                   <img
                     src={product.image}
                     alt={product.name}
                     referrerPolicy="no-referrer"
-                    className="h-20 w-20 shrink-0 rounded-xl object-cover bg-[#040706]"
+                    className="h-20 w-20 shrink-0 rounded-xl object-cover bg-[#080312]"
                   />
                   <div className="flex min-w-0 flex-1 flex-col justify-between">
                     <div className="flex items-start justify-between gap-2">
@@ -380,7 +380,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           {product.name}
                         </h4>
                         {(selectedSize || selectedColor) && (
-                          <p className="mt-0.5 truncate text-[11px] text-[#34D399]">
+                          <p className="mt-0.5 truncate text-[11px] text-[#C084FC]">
                             {[
                               selectedSize ? `المقاس: ${selectedSize}` : '',
                               selectedColor ? `اللون: ${selectedColor}` : '',
@@ -400,12 +400,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       </button>
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1 rounded-lg border border-[#34D399]/25 bg-[#040706]/60 p-0.5">
+                      <div className="flex items-center gap-1 rounded-lg border border-[#C084FC]/25 bg-[#080312]/60 p-0.5">
                         <button
                           type="button"
                           onClick={() => onUpdateQuantity(product.id, quantity + 1)}
                           aria-label="زيادة الكمية"
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-200 hover:bg-[#34D399]/20 hover:text-[#34D399]"
+                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-200 hover:bg-[#C084FC]/20 hover:text-[#C084FC]"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>
@@ -416,12 +416,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           type="button"
                           onClick={() => onUpdateQuantity(product.id, quantity - 1)}
                           aria-label="تقليل الكمية"
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-200 hover:bg-[#34D399]/20 hover:text-[#34D399]"
+                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-200 hover:bg-[#C084FC]/20 hover:text-[#C084FC]"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <span className="text-sm font-bold text-[#34D399] tabular-nums">
+                      <span className="text-sm font-bold text-[#C084FC] tabular-nums">
                         {FORMAT_PRICE(product.price * quantity)}
                       </span>
                     </div>
@@ -434,19 +434,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
         {/* التذييل وحساب الإجمالي */}
         {detailedItems.length > 0 && checkoutStep !== 'done' && (
-          <div className="border-t border-[#34D399]/20 bg-[#040706]/90 p-5">
+          <div className="border-t border-[#C084FC]/20 bg-[#080312]/90 p-5">
             {checkoutStep === 'cart' && (
-              <div className="mb-4 space-y-2 border-b border-[#34D399]/15 pb-3.5">
+              <div className="mb-4 space-y-2 border-b border-[#C084FC]/15 pb-3.5">
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <Tag className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#34D399]" />
+                    <Tag className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#C084FC]" />
                     <input
                       type="text"
                       dir="ltr"
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                       placeholder="كود الخصم (WELCOME10)"
-                      className="min-h-[38px] w-full rounded-xl border border-[#34D399]/25 bg-white/5 pr-8 pl-3 text-left text-xs uppercase text-white placeholder-slate-400 focus:border-[#34D399] focus:outline-none"
+                      className="min-h-[38px] w-full rounded-xl border border-[#C084FC]/25 bg-white/5 pr-8 pl-3 text-left text-xs uppercase text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
                     />
                   </div>
                   {activeCoupon ? (
@@ -465,7 +465,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => handleApplyCoupon()}
-                      className="min-h-[38px] rounded-xl border border-[#34D399]/40 bg-[#072A1E]/70 px-3.5 text-xs font-bold text-[#34D399] hover:border-[#34D399]"
+                      className="min-h-[38px] rounded-xl border border-[#C084FC]/40 bg-[#1B0936]/70 px-3.5 text-xs font-bold text-[#C084FC] hover:border-[#C084FC]"
                     >
                       تطبيق
                     </button>
@@ -482,7 +482,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         key={c.code}
                         type="button"
                         onClick={() => handleApplyCoupon(c.code)}
-                        className="font-bold text-[#34D399] underline decoration-[#34D399]/50 underline-offset-2 hover:text-white"
+                        className="font-bold text-[#C084FC] underline decoration-[#C084FC]/50 underline-offset-2 hover:text-white"
                       >
                         {c.code} ({c.type === 'percent' ? `${c.value}%` : FORMAT_PRICE(c.value)})
                       </button>
@@ -498,7 +498,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <span className="tabular-nums">{FORMAT_PRICE(subtotal)}</span>
               </div>
               {activeCoupon && discountAmount > 0 && (
-                <div className="flex items-center justify-between text-[#34D399]">
+                <div className="flex items-center justify-between text-[#C084FC]">
                   <span>خصم الكوبون ({activeCoupon.code})</span>
                   <span className="font-bold tabular-nums">-{FORMAT_PRICE(discountAmount)}</span>
                 </div>
@@ -511,10 +511,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   {shippingCost === 0 ? 'مجاني' : FORMAT_PRICE(shippingCost)}
                 </span>
               </div>
-              <div className="my-2 h-px bg-[#34D399]/15" />
+              <div className="my-2 h-px bg-[#C084FC]/15" />
               <div className="flex items-center justify-between text-base font-bold text-white">
                 <span>الإجمالي الكلي</span>
-                <span className="text-[#34D399] tabular-nums">{FORMAT_PRICE(total)}</span>
+                <span className="text-[#C084FC] tabular-nums">{FORMAT_PRICE(total)}</span>
               </div>
             </div>
 
@@ -523,7 +523,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <button
                   type="button"
                   onClick={resetAndClose}
-                  className="col-span-1 flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-white/20 text-sm text-slate-200 hover:border-[#34D399]/60 hover:bg-white/5"
+                  className="col-span-1 flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-white/20 text-sm text-slate-200 hover:border-[#C084FC]/60 hover:bg-white/5"
                 >
                   <ArrowRight className="h-4 w-4" />
                   <span>رجوع</span>

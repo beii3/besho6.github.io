@@ -43,9 +43,9 @@ export const CompareModal: React.FC<CompareModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="glass-card flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl"
       >
-        <div className="flex items-center justify-between border-b border-[#34D399]/20 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#C084FC]/20 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <Scale className="h-5 w-5 text-[#34D399]" />
+            <Scale className="h-5 w-5 text-[#C084FC]" />
             <div>
               <h2 className="font-display text-lg font-bold text-white sm:text-xl">
                 مقارنة المواصفات والأسعار ({products.length})
@@ -71,7 +71,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#34D399]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#C084FC]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -91,10 +91,10 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               return (
                 <div
                   key={product.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[#34D399]/20 bg-[#040706]/60 p-4"
+                  className="flex flex-col justify-between rounded-2xl border border-[#C084FC]/20 bg-[#080312]/60 p-4"
                 >
                   <div>
-                    <div className="relative overflow-hidden rounded-xl bg-[#040706]">
+                    <div className="relative overflow-hidden rounded-xl bg-[#080312]">
                       <img
                         src={product.image}
                         alt={product.name}
@@ -105,28 +105,28 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                         type="button"
                         onClick={() => onRemoveProduct(product.id)}
                         aria-label={`إزالة ${product.name} من المقارنة`}
-                        className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-lg bg-[#040706]/80 text-slate-300 hover:text-red-300"
+                        className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-lg bg-[#080312]/80 text-slate-300 hover:text-red-300"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
-                    <p className="mt-3 text-xs font-medium text-[#34D399]">{product.categoryLabel}</p>
+                    <p className="mt-3 text-xs font-medium text-[#C084FC]">{product.categoryLabel}</p>
                     <h3 className="mt-1 font-display text-base font-bold text-white">
                       {product.name}
                     </h3>
 
-                    <div className="mt-3 space-y-2.5 border-t border-[#34D399]/15 pt-3 text-xs">
+                    <div className="mt-3 space-y-2.5 border-t border-[#C084FC]/15 pt-3 text-xs">
                       <div className="flex items-center justify-between">
                         <span className="text-slate-400">السعر</span>
-                        <span className="text-base font-bold text-[#34D399] tabular-nums">
+                        <span className="text-base font-bold text-[#C084FC] tabular-nums">
                           {FORMAT_PRICE(product.price)}
                         </span>
                       </div>
 
                       <div className="flex items-center justify-between">
                         <span className="text-slate-400">التوفر</span>
-                        <span className={isOut ? 'font-bold text-red-300' : 'font-bold text-emerald-300'}>
+                        <span className={isOut ? 'font-bold text-red-300' : 'font-bold text-purple-300'}>
                           {isOut ? 'نفد من المخزون' : 'متاح للشحن'}
                         </span>
                       </div>
@@ -148,7 +148,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                         <ul className="space-y-1.5">
                           {(product.specs || []).map((spec) => (
                             <li key={spec} className="flex items-start gap-1.5 text-slate-300">
-                              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#34D399]" />
+                              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C084FC]" />
                               <span>{spec}</span>
                             </li>
                           ))}

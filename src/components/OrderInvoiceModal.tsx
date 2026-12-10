@@ -44,7 +44,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="flex min-h-[38px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
+              className="flex min-h-[38px] items-center gap-2 rounded-xl bg-purple-600 px-4 text-xs font-bold text-white transition-colors hover:bg-purple-700"
             >
               <Printer className="h-4 w-4" />
               <span>طباعة الفاتورة / حفظ PDF</span>
@@ -64,7 +64,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
           {/* ترويسة الفاتورة */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
             <div>
-              <h2 className="font-display text-2xl font-bold text-emerald-800">{storeName}</h2>
+              <h2 className="font-display text-2xl font-bold text-purple-800">{storeName}</h2>
               <p className="mt-1 text-xs text-slate-600">فاتورة طلب إلكترونية معتمدة</p>
               {supportPhone && (
                 <p className="mt-1 text-xs text-slate-600" dir="ltr">
@@ -80,7 +80,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
               <p className="mt-1 text-slate-600">
                 التاريخ: {new Date(order.createdAt).toLocaleString('ar-EG')}
               </p>
-              <p className="mt-1 font-bold text-emerald-700">
+              <p className="mt-1 font-bold text-purple-700">
                 الحالة: {STATUS_LABELS[order.status]}
               </p>
             </div>
@@ -151,7 +151,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
               <span className="tabular-nums">{FORMAT_PRICE(order.subtotal)}</span>
             </div>
             {order.couponCode && order.discountAmount ? (
-              <div className="flex items-center justify-between font-bold text-emerald-700">
+              <div className="flex items-center justify-between font-bold text-purple-700">
                 <span>خصم الكوبون ({order.couponCode})</span>
                 <span className="tabular-nums">-{FORMAT_PRICE(order.discountAmount)}</span>
               </div>
@@ -165,7 +165,7 @@ export const OrderInvoiceModal: React.FC<OrderInvoiceModalProps> = ({
             <div className="h-px bg-slate-200" />
             <div className="flex items-center justify-between text-sm font-bold text-slate-900">
               <span>الإجمالي المستحق</span>
-              <span className="text-emerald-800 tabular-nums">{FORMAT_PRICE(order.total)}</span>
+              <span className="text-purple-800 tabular-nums">{FORMAT_PRICE(order.total)}</span>
             </div>
           </div>
 

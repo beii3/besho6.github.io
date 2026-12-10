@@ -41,17 +41,17 @@ export const DecorateTreeSection: React.FC<DecorateTreeSectionProps> = ({
       className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20"
     >
       {/* بطاقة شجرة الشتاء التفاعلية بنفس طابع التصميم المرجعي */}
-      <div className="tree-showcase-card relative overflow-hidden rounded-3xl border border-[#F5C953]/25 bg-gradient-to-l from-[#0B2318] via-[#0E2623] to-[#172F42] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.45)]">
-        {/* توهج شتوي خفيف في الخلفية */}
+      <div className="tree-showcase-card relative overflow-hidden rounded-3xl border border-[#C084FC]/30 bg-gradient-to-l from-[#14052B] via-[#1F0842] to-[#340C6B] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.55)]">
+        {/* توهج بنفسجي خفيف في الخلفية */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_24%_48%,rgba(125,211,252,0.14),transparent_55%),radial-gradient(circle_at_80%_20%,rgba(52,211,153,0.12),transparent_50%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_24%_48%,rgba(192,132,252,0.18),transparent_55%),radial-gradient(circle_at_80%_20%,rgba(168,85,247,0.16),transparent_50%)]"
         />
 
         <div className="relative grid grid-cols-1 items-center lg:grid-cols-12">
           {/* العمود النصي على اليمين */}
           <div className="space-y-6 p-7 sm:p-10 lg:col-span-5 lg:p-12">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#F5C953]/45 bg-[#081A12]/60 px-4 py-1.5 text-xs font-bold tracking-wide text-[#F5C953]">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#F5C953]/45 bg-[#080312]/60 px-4 py-1.5 text-xs font-bold tracking-wide text-[#F5C953]">
               <TreePine className="h-3.5 w-3.5" />
               <span>شجرة الزوار · تحديث تلقائي</span>
             </div>
@@ -68,7 +68,7 @@ export const DecorateTreeSection: React.FC<DecorateTreeSectionProps> = ({
               <button
                 type="button"
                 onClick={onEditMyProfile}
-                className="flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#F5C953] px-6 py-3 text-sm font-bold text-[#0F2418] shadow-[0_10px_28px_-6px_rgba(245,201,83,0.45)] transition-colors hover:bg-[#fbd56d]"
+                className="flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#F5C953] px-6 py-3 text-sm font-bold text-[#14052B] shadow-[0_10px_28px_-6px_rgba(245,201,83,0.45)] transition-colors hover:bg-[#fbd56d]"
               >
                 <Pencil className="h-4 w-4" />
                 <span>تعديل اسمي وصورتي</span>
@@ -81,7 +81,7 @@ export const DecorateTreeSection: React.FC<DecorateTreeSectionProps> = ({
             </div>
 
             <div className="flex items-center gap-2 pt-1 text-xs text-slate-300/85">
-              <RotateCw className="h-3.5 w-3.5 text-[#34D399]" />
+              <RotateCw className="h-3.5 w-3.5 text-[#C084FC]" />
               <span>اسحب الشجرة يميناً أو يساراً لتدويرها 360 درجة ومشاهدة جميع الأسماء والصور</span>
             </div>
           </div>
