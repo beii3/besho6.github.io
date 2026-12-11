@@ -50,8 +50,8 @@ interface OwnerInboxModalProps {
 const STATUS_OPTIONS: { value: OrderStatus; label: string; style: string }[] = [
   { value: 'new', label: 'طلب جديد', style: 'border-[#F5C953]/50 bg-[#F5C953]/15 text-[#F5C953]' },
   { value: 'confirmed', label: 'تم التأكيد', style: 'border-sky-400/50 bg-sky-500/15 text-sky-300' },
-  { value: 'shipped', label: 'جاري الشحن', style: 'border-purple-400/50 bg-purple-500/15 text-purple-300' },
-  { value: 'delivered', label: 'تم التسليم', style: 'border-[#C084FC]/50 bg-[#C084FC]/15 text-[#C084FC]' },
+  { value: 'shipped', label: 'جاري الشحن', style: 'border-brand-secondary/50 bg-brand-secondary/15 text-brand-accent' },
+  { value: 'delivered', label: 'تم التسليم', style: 'border-brand-accent/50 bg-brand-accent/15 text-brand-accent' },
   { value: 'cancelled', label: 'ملغي', style: 'border-red-400/50 bg-red-500/15 text-red-300' },
 ];
 
@@ -220,13 +220,13 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
         className="glass-card flex h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl"
       >
         {/* الرأس */}
-        <div className="border-b border-[#C084FC]/20 bg-[#080312]/85 px-5 py-4">
+        <div className="border-b border-brand-accent/20 bg-brand-bg/85 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 hover:border-[#C084FC] hover:text-[#C084FC]"
+                className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 hover:border-brand-accent hover:text-brand-accent"
               >
                 <ArrowRight className="h-3.5 w-3.5" />
                 <span>رجوع</span>
@@ -239,7 +239,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   {supportPhone ? (
                     <>
                       <span>رقم الدعم المعروض للعملاء:</span>
-                      <span dir="ltr" className="font-bold text-[#C084FC]">
+                      <span dir="ltr" className="font-bold text-brand-accent">
                         {supportPhone}
                       </span>
                     </>
@@ -253,7 +253,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                       setPhoneError(null);
                       setEditingPhone((prev) => !prev);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#C084FC]/35 bg-[#1B0936]/60 px-2 py-0.5 text-[11px] font-bold text-[#C084FC] hover:border-[#C084FC]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-brand-accent/35 bg-brand-surface/60 px-2 py-0.5 text-[11px] font-bold text-brand-accent hover:border-brand-accent"
                   >
                     <Pencil className="h-3 w-3" />
                     <span>{supportPhone ? 'تغيير / إزالة' : 'إضافة رقم دعم'}</span>
@@ -266,14 +266,14 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#C084FC]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-brand-accent"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
           {editingPhone && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[#C084FC]/25 bg-white/5 p-3">
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-brand-accent/25 bg-white/5 p-3">
               <input
                 type="tel"
                 dir="ltr"
@@ -281,7 +281,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
                 placeholder="01204488608"
-                className="min-h-[38px] min-w-[170px] flex-1 rounded-xl border border-[#C084FC]/30 bg-[#080312]/70 px-3 text-left text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
+                className="min-h-[38px] min-w-[170px] flex-1 rounded-xl border border-brand-accent/30 bg-brand-bg/70 px-3 text-left text-xs text-white placeholder-slate-400 focus:border-brand-accent focus:outline-none"
               />
               <button
                 type="button"
@@ -349,20 +349,20 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
         </div>
 
         {/* التبويبات */}
-        <div className="flex flex-wrap gap-2 border-b border-[#C084FC]/15 bg-[#080312]/55 px-5 py-3">
+        <div className="flex flex-wrap gap-2 border-b border-brand-accent/15 bg-brand-bg/55 px-5 py-3">
           <button
             type="button"
             onClick={() => setTab('orders')}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               tab === 'orders'
-                ? 'bg-[#C084FC] text-[#080312]'
-                : 'border border-white/15 text-slate-200 hover:border-[#C084FC]/40'
+                ? 'bg-brand-accent text-brand-bg'
+                : 'border border-white/15 text-slate-200 hover:border-brand-accent/40'
             }`}
           >
             <Package className="h-4 w-4" />
             <span>الطلبات الواردة ({orders.length})</span>
             {newOrdersCount > 0 && (
-              <span className="rounded-full bg-[#080312] px-2 py-0.5 text-[10px] text-[#F5C953] tabular-nums">
+              <span className="rounded-full bg-brand-bg px-2 py-0.5 text-[10px] text-[#F5C953] tabular-nums">
                 {newOrdersCount} جديد
               </span>
             )}
@@ -373,8 +373,8 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
             onClick={() => setTab('support')}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               tab === 'support'
-                ? 'bg-[#C084FC] text-[#080312]'
-                : 'border border-white/15 text-slate-200 hover:border-[#C084FC]/40'
+                ? 'bg-brand-accent text-brand-bg'
+                : 'border border-white/15 text-slate-200 hover:border-brand-accent/40'
             }`}
           >
             <Headphones className="h-4 w-4" />
@@ -391,8 +391,8 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
             onClick={() => setTab('analytics')}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
               tab === 'analytics'
-                ? 'bg-[#C084FC] text-[#080312]'
-                : 'border border-white/15 text-slate-200 hover:border-[#C084FC]/40'
+                ? 'bg-brand-accent text-brand-bg'
+                : 'border border-white/15 text-slate-200 hover:border-brand-accent/40'
             }`}
           >
             <BarChart3 className="h-4 w-4" />
@@ -406,7 +406,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
             <div className="h-full space-y-4 overflow-y-auto p-5">
               {orders.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center text-slate-300">
-                  <Package className="mb-3 h-10 w-10 text-[#C084FC]/70" />
+                  <Package className="mb-3 h-10 w-10 text-brand-accent/70" />
                   <p className="font-display text-lg font-bold text-white">لا توجد طلبات واردة بعد</p>
                   <p className="mt-1 text-xs text-slate-400">
                     بمجرد أن يطلب أي عميل من السلة، سيظهر طلبه هنا فوراً بالاسم والموبايل والعنوان.
@@ -419,11 +419,11 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   return (
                     <div
                       key={order.id}
-                      className="rounded-2xl border border-[#C084FC]/20 bg-[#080312]/65 p-4"
+                      className="rounded-2xl border border-brand-accent/20 bg-brand-bg/65 p-4"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C084FC]/10 pb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-accent/10 pb-3">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="font-bold text-[#C084FC] tabular-nums">
+                          <span className="font-bold text-brand-accent tabular-nums">
                             #{order.orderNumber}
                           </span>
                           <span className="text-xs text-slate-400">
@@ -436,7 +436,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                             <button
                               type="button"
                               onClick={() => onPrintInvoice(order)}
-                              className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 transition-colors hover:border-[#C084FC] hover:text-[#C084FC]"
+                              className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 transition-colors hover:border-brand-accent hover:text-brand-accent"
                             >
                               <Printer className="h-3.5 w-3.5" />
                               <span>فاتورة</span>
@@ -451,7 +451,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                             className={`rounded-xl border px-3 py-1.5 text-xs font-bold focus:outline-none ${statusMeta.style}`}
                           >
                             {STATUS_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value} className="bg-[#080312] text-white">
+                              <option key={opt.value} value={opt.value} className="bg-brand-bg text-white">
                                 {opt.label}
                               </option>
                             ))}
@@ -462,21 +462,21 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                       <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="space-y-1.5 text-xs text-slate-200">
                           <p className="flex items-center gap-2">
-                            <User className="h-3.5 w-3.5 text-[#C084FC]" />
+                            <User className="h-3.5 w-3.5 text-brand-accent" />
                             <span className="font-bold text-white">{order.customerName}</span>
                           </p>
                           <p className="flex items-center gap-2">
-                            <Phone className="h-3.5 w-3.5 text-[#C084FC]" />
+                            <Phone className="h-3.5 w-3.5 text-brand-accent" />
                             <a
                               href={`tel:${order.phone}`}
                               dir="ltr"
-                              className="font-bold text-[#C084FC] hover:underline"
+                              className="font-bold text-brand-accent hover:underline"
                             >
                               {order.phone}
                             </a>
                           </p>
                           <p className="flex items-start gap-2 text-slate-300">
-                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C084FC]" />
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-accent" />
                             <span>
                               {order.governorate ? `${order.governorate} · ` : ''}
                               {order.address}
@@ -503,26 +503,26 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                                     {item.name} × {item.quantity}
                                   </span>
                                   {(item.selectedSize || item.selectedColor) && (
-                                    <span className="block text-[10px] text-[#C084FC]">
+                                    <span className="block text-[10px] text-brand-accent">
                                       {[item.selectedSize, item.selectedColor].filter(Boolean).join(' · ')}
                                     </span>
                                   )}
                                 </div>
-                                <span className="shrink-0 font-bold text-[#C084FC] tabular-nums">
+                                <span className="shrink-0 font-bold text-brand-accent tabular-nums">
                                   {FORMAT_PRICE(item.price * item.quantity)}
                                 </span>
                               </div>
                             ))}
                           </div>
                           {order.couponCode && order.discountAmount ? (
-                            <div className="mt-2 flex items-center justify-between text-[11px] text-[#C084FC]">
+                            <div className="mt-2 flex items-center justify-between text-[11px] text-brand-accent">
                               <span>كوبون ({order.couponCode})</span>
                               <span className="tabular-nums">-{FORMAT_PRICE(order.discountAmount)}</span>
                             </div>
                           ) : null}
                           <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 font-bold text-white">
                             <span>الإجمالي شامل الشحن</span>
-                            <span className="text-[#C084FC] tabular-nums">
+                            <span className="text-brand-accent tabular-nums">
                               {FORMAT_PRICE(order.total)}
                             </span>
                           </div>
@@ -537,12 +537,12 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
             <div className="h-full space-y-5 overflow-y-auto p-5">
               {/* بطاقات المؤشرات الرئيسية */}
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-2xl border border-[#C084FC]/25 bg-[#080312]/65 p-4">
+                <div className="rounded-2xl border border-brand-accent/25 bg-brand-bg/65 p-4">
                   <div className="flex items-center justify-between text-xs text-slate-400">
                     <span>إجمالي المبيعات النشطة</span>
-                    <TrendingUp className="h-4 w-4 text-[#C084FC]" />
+                    <TrendingUp className="h-4 w-4 text-brand-accent" />
                   </div>
-                  <p className="mt-2 font-display text-xl font-bold text-[#C084FC] tabular-nums">
+                  <p className="mt-2 font-display text-xl font-bold text-brand-accent tabular-nums">
                     {FORMAT_PRICE(totalSalesRevenue)}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
@@ -550,10 +550,10 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#C084FC]/25 bg-[#080312]/65 p-4">
+                <div className="rounded-2xl border border-brand-accent/25 bg-brand-bg/65 p-4">
                   <div className="flex items-center justify-between text-xs text-slate-400">
                     <span>الطلبات المسلمة فعلياً</span>
-                    <Package className="h-4 w-4 text-[#C084FC]" />
+                    <Package className="h-4 w-4 text-brand-accent" />
                   </div>
                   <p className="mt-2 font-display text-xl font-bold text-white tabular-nums">
                     {FORMAT_PRICE(deliveredRevenue)}
@@ -563,7 +563,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#C084FC]/25 bg-[#080312]/65 p-4">
+                <div className="rounded-2xl border border-brand-accent/25 bg-brand-bg/65 p-4">
                   <div className="flex items-center justify-between text-xs text-slate-400">
                     <span>متوسط قيمة الطلب</span>
                     <BarChart3 className="h-4 w-4 text-[#F5C953]" />
@@ -576,7 +576,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#C084FC]/25 bg-[#080312]/65 p-4">
+                <div className="rounded-2xl border border-brand-accent/25 bg-brand-bg/65 p-4">
                   <div className="flex items-center justify-between text-xs text-slate-400">
                     <span>تقييم المتجر العام</span>
                     <Star className="h-4 w-4 fill-current text-[#F5C953]" />
@@ -592,7 +592,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
 
               {/* توزيع حالات الطلبات + الشحن حسب المحافظات */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="rounded-2xl border border-[#C084FC]/20 bg-[#080312]/65 p-4">
+                <div className="rounded-2xl border border-brand-accent/20 bg-brand-bg/65 p-4">
                   <h3 className="mb-3 font-display text-base font-bold text-white">
                     توزيع حالات الطلبات
                   </h3>
@@ -604,13 +604,13 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                         <div key={opt.value} className="space-y-1 text-xs">
                           <div className="flex items-center justify-between">
                             <span className="text-slate-200">{opt.label}</span>
-                            <span className="font-bold text-[#C084FC] tabular-nums">
+                            <span className="font-bold text-brand-accent tabular-nums">
                               {count} ({pct}%)
                             </span>
                           </div>
                           <div className="h-2 overflow-hidden rounded-full bg-white/10">
                             <div
-                              className="h-full rounded-full bg-[#C084FC] transition-all"
+                              className="h-full rounded-full bg-brand-accent transition-all"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -620,7 +620,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#C084FC]/20 bg-[#080312]/65 p-4">
+                <div className="rounded-2xl border border-brand-accent/20 bg-brand-bg/65 p-4">
                   <h3 className="mb-3 font-display text-base font-bold text-white">
                     الطلبات حسب المحافظة
                   </h3>
@@ -638,7 +638,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                           <span className="font-medium text-slate-200">{g.label}</span>
                           <div className="flex items-center gap-3 tabular-nums">
                             <span className="text-slate-400">{g.count} طلب</span>
-                            <span className="font-bold text-[#C084FC]">{FORMAT_PRICE(g.revenue)}</span>
+                            <span className="font-bold text-brand-accent">{FORMAT_PRICE(g.revenue)}</span>
                           </div>
                         </div>
                       ))}
@@ -649,7 +649,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
 
               {/* الأكثر مبيعاً + الأعلى تقييماً */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="rounded-2xl border border-[#C084FC]/20 bg-[#080312]/65 p-4">
+                <div className="rounded-2xl border border-brand-accent/20 bg-brand-bg/65 p-4">
                   <h3 className="mb-3 font-display text-base font-bold text-white">
                     المنتجات الأكثر مبيعاً
                   </h3>
@@ -665,13 +665,13 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                           <div key={item.name} className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className="truncate font-bold text-white">{item.name}</span>
-                              <span className="shrink-0 text-[#C084FC] tabular-nums">
+                              <span className="shrink-0 text-brand-accent tabular-nums">
                                 {item.qty} مبيعة · {FORMAT_PRICE(item.revenue)}
                               </span>
                             </div>
                             <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
                               <div
-                                className="h-full rounded-full bg-[#C084FC]"
+                                className="h-full rounded-full bg-brand-accent"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
@@ -682,7 +682,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-[#C084FC]/20 bg-[#080312]/65 p-4">
+                <div className="rounded-2xl border border-brand-accent/20 bg-brand-bg/65 p-4">
                   <h3 className="mb-3 font-display text-base font-bold text-white">
                     المنتجات الأعلى تقييماً
                   </h3>
@@ -713,13 +713,13 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
             <div className="grid h-full grid-cols-1 md:grid-cols-12">
               {/* قائمة المحادثات */}
               <div
-                className={`border-b border-[#C084FC]/15 overflow-y-auto md:col-span-4 md:border-b-0 md:border-l ${
+                className={`border-b border-brand-accent/15 overflow-y-auto md:col-span-4 md:border-b-0 md:border-l ${
                   activeThread ? 'hidden md:block' : 'block'
                 }`}
               >
                 {threads.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-400">
-                    <MessageSquare className="mb-2 h-8 w-8 text-[#C084FC]/60" />
+                    <MessageSquare className="mb-2 h-8 w-8 text-brand-accent/60" />
                     <p className="text-sm font-bold text-white">لا توجد رسائل دعم بعد</p>
                     <p className="mt-1 text-xs">عندما يراسلك أي عميل ستظهر محادثته هنا للرد الفوري.</p>
                   </div>
@@ -732,18 +732,18 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                         key={thread.threadId}
                         type="button"
                         onClick={() => setSelectedThreadId(thread.threadId)}
-                        className={`flex w-full items-center gap-3 border-b border-[#C084FC]/10 px-4 py-3.5 text-right transition-colors ${
-                          isSelected ? 'bg-[#1B0936]/75' : 'hover:bg-white/5'
+                        className={`flex w-full items-center gap-3 border-b border-brand-accent/10 px-4 py-3.5 text-right transition-colors ${
+                          isSelected ? 'bg-brand-surface/75' : 'hover:bg-white/5'
                         }`}
                       >
                         {thread.customerAvatar ? (
                           <img
                             src={thread.customerAvatar}
                             alt={thread.customerName}
-                            className="h-10 w-10 shrink-0 rounded-full border border-[#C084FC]/40 object-cover"
+                            className="h-10 w-10 shrink-0 rounded-full border border-brand-accent/40 object-cover"
                           />
                         ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#C084FC]/35 bg-[#1B0936] text-sm font-bold text-[#C084FC]">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand-accent/35 bg-brand-surface text-sm font-bold text-brand-accent">
                             {thread.customerName.slice(0, 1)}
                           </span>
                         )}
@@ -753,7 +753,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                               {thread.customerName}
                             </span>
                             {thread.unreadByOwner > 0 && (
-                              <span className="rounded-full bg-[#C084FC] px-1.5 py-0.5 text-[10px] font-bold text-[#080312] tabular-nums">
+                              <span className="rounded-full bg-brand-accent px-1.5 py-0.5 text-[10px] font-bold text-brand-bg tabular-nums">
                                 {thread.unreadByOwner}
                               </span>
                             )}
@@ -776,7 +776,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
               >
                 {activeThread ? (
                   <>
-                    <div className="flex items-center justify-between border-b border-[#C084FC]/15 bg-[#080312]/50 px-4 py-3">
+                    <div className="flex items-center justify-between border-b border-brand-accent/15 bg-brand-bg/50 px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <button
                           type="button"
@@ -810,8 +810,8 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                             <div
                               className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                                 isOwnerMsg
-                                  ? 'rounded-tr-sm bg-[#C084FC] font-medium text-[#080312]'
-                                  : 'rounded-tl-sm border border-white/15 bg-[#080312]/80 text-white'
+                                  ? 'rounded-tr-sm bg-brand-accent font-medium text-brand-bg'
+                                  : 'rounded-tl-sm border border-white/15 bg-brand-bg/80 text-white'
                               }`}
                             >
                               {msg.text}
@@ -824,14 +824,14 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
 
                     <form
                       onSubmit={handleSendReply}
-                      className="flex items-center gap-2 border-t border-[#C084FC]/15 bg-[#080312]/70 p-3"
+                      className="flex items-center gap-2 border-t border-brand-accent/15 bg-brand-bg/70 p-3"
                     >
                       <input
                         type="text"
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
                         placeholder={`اكتب ردك لـ ${activeThread.customerName}...`}
-                        className="min-h-[44px] flex-1 rounded-xl border border-[#C084FC]/25 bg-white/5 px-4 text-xs text-white placeholder-slate-400 focus:border-[#C084FC] focus:outline-none"
+                        className="min-h-[44px] flex-1 rounded-xl border border-brand-accent/25 bg-white/5 px-4 text-xs text-white placeholder-slate-400 focus:border-brand-accent focus:outline-none"
                       />
                       <button
                         type="submit"
@@ -845,7 +845,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                   </>
                 ) : (
                   <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-400">
-                    <Headphones className="mb-2 h-8 w-8 text-[#C084FC]/60" />
+                    <Headphones className="mb-2 h-8 w-8 text-brand-accent/60" />
                     <p className="text-sm text-slate-300">اختر محادثة عميل لعرض الرسائل والرد عليها.</p>
                   </div>
                 )}

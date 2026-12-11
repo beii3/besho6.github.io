@@ -111,12 +111,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="glass-card relative w-full max-w-md rounded-3xl p-6 sm:p-7"
       >
-        <div className="mb-6 flex items-center justify-between gap-3 border-b border-[#C084FC]/15 pb-4">
+        <div className="mb-6 flex items-center justify-between gap-3 border-b border-brand-accent/15 pb-4">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 hover:border-[#C084FC] hover:text-[#C084FC]"
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 hover:border-brand-accent hover:text-brand-accent"
             >
               <ArrowRight className="h-3.5 w-3.5" />
               <span>رجوع</span>
@@ -128,7 +128,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#C084FC]"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-brand-accent"
           >
             <X className="h-4 w-4" />
           </button>
@@ -147,7 +147,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* صورة الملف الشخصي */}
           <div className="flex flex-col items-center gap-3">
-            <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-[#C084FC]/60 bg-[#1B0936]/70 shadow-[0_0_24px_rgba(192,132,252,0.2)]">
+            <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-brand-accent/60 bg-brand-surface/70 shadow-[0_0_24px_rgb(var(--brand-accent-rgb)/0.2)]">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
@@ -156,7 +156,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center">
-                  <User className="h-10 w-10 text-[#C084FC]" />
+                  <User className="h-10 w-10 text-brand-accent" />
                 </div>
               )}
             </div>
@@ -173,7 +173,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-1.5 rounded-xl border border-[#C084FC]/45 bg-[#1B0936]/60 px-3.5 py-2 text-xs font-bold text-[#C084FC] transition-colors hover:border-[#C084FC] hover:bg-[#3B0764]/65"
+                className="flex items-center gap-1.5 rounded-xl border border-brand-accent/45 bg-brand-surface/60 px-3.5 py-2 text-xs font-bold text-brand-accent transition-colors hover:border-brand-accent hover:bg-brand-primary/65"
               >
                 <Camera className="h-3.5 w-3.5" />
                 <span>{avatarUrl ? 'تغيير الصورة' : 'إضافة صورة'}</span>
@@ -205,7 +205,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="اكتب اسمك هنا"
-              className="min-h-[46px] w-full rounded-xl border border-[#C084FC]/25 bg-[#080312]/70 px-4 text-sm text-white placeholder-slate-400 transition-colors focus:border-[#C084FC] focus:outline-none"
+              className="min-h-[46px] w-full rounded-xl border border-brand-accent/25 bg-brand-bg/70 px-4 text-sm text-white placeholder-slate-400 transition-colors focus:border-brand-accent focus:outline-none"
             />
           </div>
 
@@ -221,7 +221,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[46px] rounded-xl border border-white/15 bg-white/5 px-5 text-sm font-medium text-slate-200 hover:border-[#C084FC]/50"
+              className="min-h-[46px] rounded-xl border border-white/15 bg-white/5 px-5 text-sm font-medium text-slate-200 hover:border-brand-accent/50"
             >
               إلغاء
             </button>

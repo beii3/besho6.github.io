@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#080312" />
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="none" stroke="#C084FC" stroke-opacity="0.45" stroke-width="2" />
-  <circle cx="20" cy="41" r="9" fill="none" stroke="#C084FC" stroke-width="3.2" />
-  <circle cx="44" cy="41" r="9" fill="none" stroke="#C084FC" stroke-width="3.2" />
-  <path d="M20 41 L29 25 L40 25 L44 41 M29 25 L33 41 L40 25" fill="none" stroke="#F6F2FF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M26 21 H32 M38 20 H44" fill="none" stroke="#C084FC" stroke-width="3" stroke-linecap="round" />
+  <rect width="64" height="64" rx="16" fill="#0B1006" />
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="none" stroke="#FBCA6B" stroke-opacity="0.45" stroke-width="2" />
+  <circle cx="20" cy="41" r="9" fill="none" stroke="#FBCA6B" stroke-width="3.2" />
+  <circle cx="44" cy="41" r="9" fill="none" stroke="#FBCA6B" stroke-width="3.2" />
+  <path d="M20 41 L29 25 L40 25 L44 41 M29 25 L33 41 L40 25" fill="none" stroke="#EAEBED" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M26 21 H32 M38 20 H44" fill="none" stroke="#B3A938" stroke-width="3" stroke-linecap="round" />
 </svg>

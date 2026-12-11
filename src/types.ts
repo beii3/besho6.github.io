@@ -57,12 +57,24 @@ export interface TestimonialItem {
   metric: string;
 }
 
+export interface ThemePalette {
+  id: string;
+  name: string;
+  bg: string;
+  surface: string;
+  primary: string;
+  secondary: string;
+  accent: string;
+  text: string;
+}
+
 export interface StoreConfig {
   presetId: 'bikes' | 'cctv' | 'supermarket' | 'electronics' | 'custom';
   catalogVersion?: number;
   storeName: string;
   supportPhone?: string;
   coupons?: PromoCoupon[];
+  themePalette?: ThemePalette;
   heroTitle: string;
   heroDescription: string;
   heroCta: string;

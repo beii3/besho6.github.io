@@ -1,8 +1,15 @@
 import express from 'express';
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import { GoogleGenAI } from '@google/genai';
 import { WebSocket, WebSocketServer } from 'ws';
+
+const execFileAsync = promisify(execFile);
 
 interface TreeVisitorEntry {
   id: string;
@@ -99,7 +106,22 @@ const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const SUPPORT_FILE = path.join(DATA_DIR, 'support-chats.json');
 const STORE_CONFIG_FILE = path.join(DATA_DIR, 'store-config.json');
 const REVIEWS_FILE = path.join(DATA_DIR, 'reviews.json');
+const TTS_CACHE_DIR = path.join(DATA_DIR, 'tts-cache');
 const FREE_SHIPPING_THRESHOLD = 15000;
+
+const ttsAi = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
+
+const ALLOWED_TTS_VOICES = new Set(['Charon', 'Puck', 'Fenrir', 'Kore', 'Zephyr']);
 
 const GOVERNORATE_RATES: Record<string, { id: string; label: string; cost: number; eta: string }> = {
   cairo_giza: { id: 'cairo_giza', label: 'القاهرة والجيزة', cost: 100, eta: '1-2 يوم عمل' },
@@ -824,6 +846,182 @@ async function startServer() {
     });
     res.status(201).json({ message, thread: updatedThread });
   });
+
+  // 4. توليد التعليق الصوتي المصري للفيديو الشارح عبر Gemini TTS
+  app.post('/api/tts/egyptian', async (req, res) => {
+    const body = req.body as { text?: unknown; voice?: unknown; style?: unknown } | undefined;
+    const text = typeof body?.text === 'string' ? body.text.trim() : '';
+    const rawVoice = typeof body?.voice === 'string' ? body.voice.trim() : 'Charon';
+    const voiceName = ALLOWED_TTS_VOICES.has(rawVoice) ? rawVoice : 'Charon';
+
+    if (!text || text.length > 1400) {
+      res.status(400).json({ error: 'النص المطلوب تحويله لصوت غير صالح أو أطول من المسموح.' });
+      return;
+    }
+
+    if (!ttsAi) {
+      res.status(503).json({
+        error: 'مفتاح GEMINI_API_KEY غير متوفر حالياً على الخادم لتوليد التعليق الصوتي المصري.',
+      });
+      return;
+    }
+
+    const voiceStyle =
+      typeof body?.style === 'string' && body.style.trim()
+        ? body.style.trim().slice(0, 300)
+        : voiceName === 'Puck'
+          ? 'Energetic, charismatic young Egyptian Arabic male host from Cairo speaking natural Egyptian dialect (لهجة مصرية شبابية واضحة وحماسية) with crisp broadcast clarity.'
+          : voiceName === 'Kore'
+            ? 'Warm, articulate Egyptian Arabic female commercial presenter from Cairo speaking natural Egyptian dialect (لهجة مصرية دافئة وواضحة) with studio clarity.'
+            : 'Warm, authoritative, charismatic Egyptian Arabic male narrator and commercial presenter from Cairo speaking authentic Cairo Egyptian dialect (لهجة مصرية أصيلة فخمة وواضحة) with crisp studio clarity and smooth pacing.';
+
+    const cacheKey = crypto
+      .createHash('sha1')
+      .update(`eg-v2:${voiceName}:${voiceStyle}:${text}`)
+      .digest('hex');
+    const cacheFile = path.join(TTS_CACHE_DIR, `${cacheKey}.wav`);
+
+    try {
+      if (fs.existsSync(cacheFile)) {
+        const cachedBytes = fs.readFileSync(cacheFile);
+        res.json({
+          audioBase64: cachedBytes.toString('base64'),
+          mimeType: 'audio/wav',
+          cached: true,
+        });
+        return;
+      }
+    } catch {
+      // continue to generate if cache read fails
+    }
+
+    const generateWithModel = async (modelName: string) => {
+      return ttsAi.models.generateContent({
+        model: modelName,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text,
+                speechMetadata: {
+                  style: voiceStyle,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+        },
+      });
+    };
+
+    try {
+      let response;
+      try {
+        response = await generateWithModel('gemini-3.8-flash-tts');
+      } catch {
+        response = await generateWithModel('gemini-3.8-flash-lite-tts');
+      }
+
+      const audioPart = response.candidates?.[0]?.content?.parts?.find(
+        (p) => Boolean(p?.inlineData?.data)
+      );
+      const base64Audio = audioPart?.inlineData?.data;
+      if (!base64Audio) {
+        res.status(502).json({ error: 'لم يتمكن نموذج الصوت من إرجاع مقطع صوتي صالح.' });
+        return;
+      }
+
+      try {
+        if (!fs.existsSync(TTS_CACHE_DIR)) {
+          fs.mkdirSync(TTS_CACHE_DIR, { recursive: true });
+        }
+        fs.writeFileSync(cacheFile, Buffer.from(base64Audio, 'base64'));
+      } catch {
+        // ignore disk cache write failure
+      }
+
+      res.json({
+        audioBase64: base64Audio,
+        mimeType: audioPart?.inlineData?.mimeType || 'audio/wav',
+        cached: false,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'تعذر توليد التعليق الصوتي المصري.';
+      const status = message.includes('429') || message.includes('RESOURCE_EXHAUSTED') ? 429 : 502;
+      res.status(status).json({
+        error:
+          status === 429
+            ? 'تم تجاوز حد طلبات الصوت مؤقتاً، حاول مرة أخرى بعد لحظات.'
+            : `تعذر توليد التعليق الصوتي المصري: ${message}`,
+      });
+    }
+  });
+
+  // 5. تحويل الفيديو إلى MP4 بأعلى جودة عبر FFmpeg (احتياطي عند عدم توفر WebCodecs H.264 بالمتصفح)
+  app.post(
+    '/api/video/convert-mp4',
+    express.raw({ type: ['video/*', 'application/octet-stream'], limit: '250mb' }),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body) || req.body.length < 1024) {
+        res.status(400).json({ error: 'ملف الفيديو المرسل غير صالح أو فارغ.' });
+        return;
+      }
+
+      let tmpDir = '';
+      try {
+        tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'explainer-mp4-'));
+        const inputPath = path.join(tmpDir, 'input.webm');
+        const outputPath = path.join(tmpDir, 'output.mp4');
+        await fs.promises.writeFile(inputPath, req.body);
+
+        await execFileAsync(
+          '/usr/bin/ffmpeg',
+          [
+            '-y',
+            '-i',
+            inputPath,
+            '-c:v',
+            'libx264',
+            '-preset',
+            'medium',
+            '-crf',
+            '16',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:a',
+            'aac',
+            '-b:a',
+            '256k',
+            '-movflags',
+            '+faststart',
+            outputPath,
+          ],
+          { timeout: 240_000, maxBuffer: 10 * 1024 * 1024 }
+        );
+
+        const mp4Bytes = await fs.promises.readFile(outputPath);
+        res.setHeader('Content-Type', 'video/mp4');
+        res.setHeader('Content-Length', String(mp4Bytes.length));
+        res.setHeader('Content-Disposition', 'attachment; filename="store-explainer-1080p.mp4"');
+        res.send(mp4Bytes);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'تعذر تحويل الفيديو إلى MP4.';
+        res.status(500).json({ error: `تعذر تحويل الفيديو إلى MP4: ${message}` });
+      } finally {
+        if (tmpDir) {
+          void fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }
+    }
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

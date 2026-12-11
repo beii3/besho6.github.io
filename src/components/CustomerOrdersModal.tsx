@@ -42,9 +42,9 @@ function getStatusLabel(status: OrderStatus): { label: string; tone: string } {
     case 'confirmed':
       return { label: 'تم التأكيد', tone: 'text-sky-300' };
     case 'shipped':
-      return { label: 'جاري الشحن', tone: 'text-purple-300' };
+      return { label: 'جاري الشحن', tone: 'text-lime-300' };
     case 'delivered':
-      return { label: 'تم التسليم', tone: 'text-[#C084FC]' };
+      return { label: 'تم التسليم', tone: 'text-brand-accent' };
     case 'cancelled':
       return { label: 'ملغي', tone: 'text-red-300' };
   }
@@ -96,9 +96,9 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="glass-card flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl"
       >
-        <div className="flex items-center justify-between border-b border-[#C084FC]/20 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-brand-accent/20 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <Package className="h-5 w-5 text-[#C084FC]" />
+            <Package className="h-5 w-5 text-brand-accent" />
             <div>
               <h2 className="font-display text-lg font-bold text-white sm:text-xl">
                 طلباتي ومتابعة الحالة
@@ -115,7 +115,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
               onClick={onRefresh}
               aria-label="تحديث الطلبات"
               title="تحديث"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#C084FC] hover:text-[#C084FC]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-brand-accent hover:text-brand-accent"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -123,7 +123,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-[#C084FC]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-200 hover:border-brand-accent"
             >
               <X className="h-4 w-4" />
             </button>
@@ -139,12 +139,12 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
 
           {loading && orders.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-14 text-slate-300">
-              <div className="mb-3 h-8 w-8 animate-spin rounded-full border-2 border-[#C084FC]/25 border-t-[#C084FC]" />
+              <div className="mb-3 h-8 w-8 animate-spin rounded-full border-2 border-brand-accent/25 border-t-brand-accent" />
               <p className="text-sm">جاري تحميل طلباتك...</p>
             </div>
           ) : orders.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-14 text-center">
-              <Package className="mb-3 h-11 w-11 text-[#C084FC]/70" />
+              <Package className="mb-3 h-11 w-11 text-brand-accent/70" />
               <h3 className="font-display text-lg font-bold text-white">لا توجد طلبات حتى الآن</h3>
               <p className="mt-1.5 text-xs text-slate-400">
                 أضف منتجاتك المفضلة للسلة وأكمل الطلب لتتابعه هنا خطوة بخطوة.
@@ -167,11 +167,11 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
               return (
                 <div
                   key={order.id}
-                  className="rounded-2xl border border-[#C084FC]/20 bg-[#080312]/60 p-4"
+                  className="rounded-2xl border border-brand-accent/20 bg-brand-bg/60 p-4"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C084FC]/10 pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-accent/10 pb-3">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-bold text-[#C084FC] tabular-nums">
+                      <span className="font-bold text-brand-accent tabular-nums">
                         #{order.orderNumber}
                       </span>
                       <span className="text-slate-500">·</span>
@@ -198,26 +198,26 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                           <div key={step.key} className="space-y-1.5">
                             <div
                               className={`h-1.5 rounded-full transition-colors ${
-                                completed ? 'bg-[#C084FC]' : 'bg-white/10'
+                                completed ? 'bg-brand-accent' : 'bg-white/10'
                               }`}
                             />
                             <div className="flex items-center gap-1 text-[11px]">
                               {idx === 2 ? (
                                 <Truck
                                   className={`h-3 w-3 shrink-0 ${
-                                    completed ? 'text-[#C084FC]' : 'text-slate-500'
+                                    completed ? 'text-brand-accent' : 'text-slate-500'
                                   }`}
                                 />
                               ) : idx === 3 ? (
                                 <CheckCircle2
                                   className={`h-3 w-3 shrink-0 ${
-                                    completed ? 'text-[#C084FC]' : 'text-slate-500'
+                                    completed ? 'text-brand-accent' : 'text-slate-500'
                                   }`}
                                 />
                               ) : (
                                 <Clock
                                   className={`h-3 w-3 shrink-0 ${
-                                    completed ? 'text-[#C084FC]' : 'text-slate-500'
+                                    completed ? 'text-brand-accent' : 'text-slate-500'
                                   }`}
                                 />
                               )}
@@ -239,7 +239,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                   <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                     <div className="space-y-1.5 text-xs text-slate-300">
                       <p className="flex items-start gap-1.5">
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C084FC]" />
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-accent" />
                         <span>
                           {order.governorate ? `${order.governorate} · ` : ''}
                           {order.address}
@@ -256,7 +256,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                         </p>
                       )}
                       {order.couponCode && order.discountAmount ? (
-                        <p className="text-[#C084FC]">
+                        <p className="text-brand-accent">
                           كود خصم {order.couponCode}: -{FORMAT_PRICE(order.discountAmount)}
                         </p>
                       ) : null}
@@ -274,12 +274,12 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                                 {item.name} × {item.quantity}
                               </span>
                               {(item.selectedSize || item.selectedColor) && (
-                                <span className="block text-[10px] text-[#C084FC]">
+                                <span className="block text-[10px] text-brand-accent">
                                   {[item.selectedSize, item.selectedColor].filter(Boolean).join(' · ')}
                                 </span>
                               )}
                             </div>
-                            <span className="shrink-0 font-bold text-[#C084FC] tabular-nums">
+                            <span className="shrink-0 font-bold text-brand-accent tabular-nums">
                               {FORMAT_PRICE(item.price * item.quantity)}
                             </span>
                           </div>
@@ -287,14 +287,14 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                       </div>
                       <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 font-bold text-white">
                         <span>الإجمالي شامل الشحن</span>
-                        <span className="text-[#C084FC] tabular-nums">
+                        <span className="text-brand-accent tabular-nums">
                           {FORMAT_PRICE(order.total)}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#C084FC]/10 pt-3">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-brand-accent/10 pt-3">
                     <div className="flex flex-wrap items-center gap-2">
                       {onReorder && (
                         <button
@@ -310,7 +310,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                               setReorderingId(null);
                             }
                           }}
-                          className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#C084FC]/40 bg-[#1B0936]/60 px-3 text-xs font-bold text-[#C084FC] transition-colors hover:border-[#C084FC] disabled:opacity-50"
+                          className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-brand-accent/40 bg-brand-surface/60 px-3 text-xs font-bold text-brand-accent transition-colors hover:border-brand-accent disabled:opacity-50"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           <span>{reorderingId === order.id ? 'جاري التحميل...' : 'إعادة الطلب'}</span>
@@ -320,7 +320,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                         <button
                           type="button"
                           onClick={() => onPrintInvoice(order)}
-                          className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 transition-colors hover:border-[#C084FC] hover:text-[#C084FC]"
+                          className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-slate-200 transition-colors hover:border-brand-accent hover:text-brand-accent"
                         >
                           <Printer className="h-3.5 w-3.5" />
                           <span>طباعة الفاتورة</span>

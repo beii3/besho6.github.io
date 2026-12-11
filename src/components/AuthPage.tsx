@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Lock, Mail, User, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, Eye, Lock, Mail, PlayCircle, User, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { AppView, AuthUser } from '../types';
 import { signInWithEmail, signInWithGoogle, signUpWithEmail } from '../lib/authService';
 
@@ -9,7 +9,9 @@ interface AuthPageProps {
   storeName?: string;
   onSwitchMode: (mode: AppView) => void;
   onSuccess: (user: AuthUser) => void;
+  onEnterGuestMode?: () => void;
   onBackHome: () => void;
+  onOpenExplainerVideo?: () => void;
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({
@@ -18,7 +20,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   storeName = 'بدال برو',
   onSwitchMode,
   onSuccess,
+  onEnterGuestMode,
   onBackHome,
+  onOpenExplainerVideo,
 }) => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -79,28 +83,40 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   return (
     <section className="mx-auto flex min-h-[calc(100vh-74px)] max-w-7xl items-center justify-center px-4 py-10 sm:px-6">
       <div className="glass-card w-full max-w-md rounded-3xl p-6 sm:p-8">
-        {(!requireAuthGate || isSignup) && (
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setInfoMessage(null);
-              if (!requireAuthGate) {
-                onBackHome();
-              } else {
-                onSwitchMode('login');
-              }
-            }}
-            className="mb-6 inline-flex items-center gap-2 rounded-xl border border-[#C084FC]/25 bg-[#080312]/55 px-3.5 py-2 text-sm text-slate-200 transition-colors hover:border-[#C084FC] hover:text-[#C084FC]"
-          >
-            <ArrowRight className="h-4 w-4" />
-            <span>{!requireAuthGate ? 'العودة للمتجر' : 'رجوع'}</span>
-          </button>
-        )}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+          {(!requireAuthGate || isSignup) && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setInfoMessage(null);
+                if (!requireAuthGate) {
+                  onBackHome();
+                } else {
+                  onSwitchMode('login');
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-brand-accent/25 bg-brand-bg/55 px-3.5 py-2 text-sm text-slate-200 transition-colors hover:border-brand-accent hover:text-brand-accent"
+            >
+              <ArrowRight className="h-4 w-4" />
+              <span>{!requireAuthGate ? 'العودة للمتجر' : 'رجوع'}</span>
+            </button>
+          )}
+          {onOpenExplainerVideo && (
+            <button
+              type="button"
+              onClick={onOpenExplainerVideo}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-brand-accent/35 bg-brand-surface/65 px-3.5 py-2 text-xs font-bold text-brand-accent transition-colors hover:border-brand-accent hover:bg-brand-primary/45"
+            >
+              <PlayCircle className="h-4 w-4" />
+              <span>فيديو شرح الموقع والمميزات</span>
+            </button>
+          )}
+        </div>
 
         <div className="mb-6">
           {requireAuthGate && (
-            <div className="mb-3 inline-flex items-center gap-2 rounded-xl border border-[#C084FC]/35 bg-[#1B0936]/55 px-3 py-1.5 text-xs font-medium text-[#C084FC]">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-xl border border-brand-accent/35 bg-brand-surface/55 px-3 py-1.5 text-xs font-medium text-brand-accent">
               <Lock className="h-3.5 w-3.5" />
               <span>بوابة الدخول لمتجر {storeName}</span>
             </div>
@@ -132,9 +148,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         {infoMessage && (
           <div
             role="status"
-            className="mb-5 flex items-start gap-2.5 rounded-2xl border border-[#C084FC]/45 bg-[#C084FC]/15 p-3.5 text-sm text-purple-100"
+            className="mb-5 flex items-start gap-2.5 rounded-2xl border border-brand-accent/45 bg-brand-accent/15 p-3.5 text-sm text-brand-text"
           >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#C084FC]" />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-accent" />
             <span>{infoMessage}</span>
           </div>
         )}
@@ -146,7 +162,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 الاسم الكامل
               </label>
               <div className="relative">
-                <User className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#C084FC]/80" />
+                <User className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-accent/80" />
                 <input
                   id="auth-fullname"
                   type="text"
@@ -154,7 +170,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="مثال: كريم منصور"
-                  className="min-h-[46px] w-full rounded-xl border border-[#C084FC]/25 bg-[#080312]/70 pr-10 pl-4 text-sm text-white placeholder-slate-400 transition-colors focus:border-[#C084FC] focus:outline-none"
+                  className="min-h-[46px] w-full rounded-xl border border-brand-accent/25 bg-brand-bg/70 pr-10 pl-4 text-sm text-white placeholder-slate-400 transition-colors focus:border-brand-accent focus:outline-none"
                 />
               </div>
             </div>
@@ -165,7 +181,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               {isSignup ? 'البريد الإلكتروني' : 'البريد الإلكتروني أو اسم المستخدم'}
             </label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#C084FC]/80" />
+              <Mail className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-accent/80" />
               <input
                 id="auth-email"
                 type={isSignup ? 'email' : 'text'}
@@ -174,7 +190,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="min-h-[46px] w-full rounded-xl border border-[#C084FC]/25 bg-[#080312]/70 pr-10 pl-4 text-left text-sm text-white placeholder-slate-400 transition-colors focus:border-[#C084FC] focus:outline-none"
+                className="min-h-[46px] w-full rounded-xl border border-brand-accent/25 bg-brand-bg/70 pr-10 pl-4 text-left text-sm text-white placeholder-slate-400 transition-colors focus:border-brand-accent focus:outline-none"
               />
             </div>
           </div>
@@ -184,7 +200,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               كلمة المرور
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#C084FC]/80" />
+              <Lock className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-accent/80" />
               <input
                 id="auth-password"
                 type="password"
@@ -194,7 +210,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="min-h-[46px] w-full rounded-xl border border-[#C084FC]/25 bg-[#080312]/70 pr-10 pl-4 text-left text-sm text-white placeholder-slate-400 transition-colors focus:border-[#C084FC] focus:outline-none"
+                className="min-h-[46px] w-full rounded-xl border border-brand-accent/25 bg-brand-bg/70 pr-10 pl-4 text-left text-sm text-white placeholder-slate-400 transition-colors focus:border-brand-accent focus:outline-none"
               />
             </div>
           </div>
@@ -209,16 +225,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         </form>
 
         <div className="my-5 flex items-center gap-3">
-          <div className="h-px flex-1 bg-[#C084FC]/20" />
+          <div className="h-px flex-1 bg-brand-accent/20" />
           <span className="text-xs text-slate-400">أو</span>
-          <div className="h-px flex-1 bg-[#C084FC]/20" />
+          <div className="h-px flex-1 bg-brand-accent/20" />
         </div>
 
         <button
           type="button"
           disabled={loading}
           onClick={handleGoogle}
-          className="flex min-h-[46px] w-full items-center justify-center gap-3 rounded-xl border border-[#C084FC]/30 bg-[#080312]/60 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:border-[#C084FC] hover:bg-[#1B0936]/50 disabled:opacity-60"
+          className="flex min-h-[46px] w-full items-center justify-center gap-3 rounded-xl border border-brand-accent/30 bg-brand-bg/60 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:border-brand-accent hover:bg-brand-surface/50 disabled:opacity-60"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24">
             <path
@@ -241,6 +257,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <span>المتابعة عبر جوجل</span>
         </button>
 
+        {onEnterGuestMode && (
+          <div className="mt-3 space-y-1.5">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={onEnterGuestMode}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-brand-accent/40 bg-brand-surface/65 px-4 py-2.5 text-sm font-bold text-brand-accent transition-colors hover:border-brand-accent hover:bg-brand-primary/35 disabled:opacity-60"
+            >
+              <Eye className="h-4 w-4" />
+              <span>الدخول كضيف (تصفح المتجر فقط)</span>
+            </button>
+            <p className="text-center text-[11px] text-slate-400">
+              في وضع الضيف يمكنك تصفح المنتجات والأسعار فقط بدون شراء.
+            </p>
+          </div>
+        )}
+
         <p className="mt-6 text-center text-sm text-slate-300">
           {isSignup ? 'عندك حساب بالفعل؟ ' : 'مستخدم جديد؟ '}
           <button
@@ -250,7 +283,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               setInfoMessage(null);
               onSwitchMode(isSignup ? 'login' : 'signup');
             }}
-            className="font-bold text-[#C084FC] hover:underline"
+            className="font-bold text-brand-accent hover:underline"
           >
             {isSignup ? 'سجّل دخولك' : 'أنشئ حساباً الآن'}
           </button>
