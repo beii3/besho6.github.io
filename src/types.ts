@@ -13,6 +13,7 @@ export interface Product {
   categoryLabel: string;
   price: number;
   image: string;
+  gallery?: string[];
   shortSpec: string;
   description: string;
   specs: string[];
@@ -171,6 +172,7 @@ export interface SupportMessage {
   senderRole: 'customer' | 'owner';
   senderName: string;
   text: string;
+  imageUrl?: string;
   createdAt: string;
 }
 

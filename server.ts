@@ -265,6 +265,22 @@ function sanitizeAvatarUrl(raw: unknown): string | undefined {
   return undefined;
 }
 
+function sanitizeSupportImageUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 950_000) return undefined;
+  if (
+    (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) &&
+    trimmed.length <= 1024
+  ) {
+    return trimmed;
+  }
+  if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(trimmed)) {
+    return trimmed;
+  }
+  return undefined;
+}
+
 function hashVariant(key: string): number {
   let h = 0;
   for (let i = 0; i < key.length; i++) {
@@ -400,7 +416,26 @@ async function startServer() {
           /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(img)
             ? img
             : '/hero-bike.jpg';
-        return { ...item, image: safeImg };
+        const safeGallery = Array.isArray(item.gallery)
+          ? item.gallery
+              .filter((g): g is string => typeof g === 'string')
+              .map((g) => g.trim())
+              .filter(
+                (g) =>
+                  g.length > 0 &&
+                  g.length <= 950_000 &&
+                  (g.startsWith('https://') ||
+                    g.startsWith('http://') ||
+                    g.startsWith('/') ||
+                    /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(g))
+              )
+              .slice(0, 8)
+          : undefined;
+        return {
+          ...item,
+          image: safeImg,
+          ...(safeGallery && safeGallery.length > 0 ? { gallery: safeGallery } : {}),
+        };
       });
     const safeConfig = { ...config, products: sanitizedProducts };
 
@@ -778,10 +813,11 @@ async function startServer() {
     const threadId = typeof body?.threadId === 'string' ? body.threadId.trim().slice(0, 128) : '';
     const senderName = typeof body?.senderName === 'string' ? body.senderName.trim().slice(0, 60) : '';
     const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 1000) : '';
+    const imageUrl = sanitizeSupportImageUrl(body?.imageUrl);
     const requestedRole = body?.senderRole === 'owner' ? 'owner' : 'customer';
 
-    if (!threadId || !text) {
-      res.status(400).json({ error: 'الرسالة مطلوبة.' });
+    if (!threadId || (!text && !imageUrl)) {
+      res.status(400).json({ error: 'اكتب رسالة أو أرفق صورة أولاً.' });
       return;
     }
     if (requestedRole === 'owner' && !isAdminHeader(req)) {
@@ -799,6 +835,7 @@ async function startServer() {
       senderRole: requestedRole,
       senderName: senderName || (requestedRole === 'owner' ? 'الدعم الفني' : 'عميل'),
       text,
+      ...(imageUrl ? { imageUrl } : {}),
       createdAt: now,
     };
 
@@ -1022,6 +1059,148 @@ async function startServer() {
       }
     }
   );
+
+  // 6. تجهيز الفيديو كأجزاء متتالية لحالة واتساب (30 ثانية · MP4 H.264 Main + AAC · حجم مناسب للواتساب)
+  const WHATSAPP_JOBS_ROOT = path.join(os.tmpdir(), 'wa-status-jobs');
+  const formatPartClock = (sec: number) => {
+    const safe = Math.max(0, Math.round(sec));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  app.post(
+    '/api/video/whatsapp-status',
+    express.raw({ type: ['video/*', 'application/octet-stream'], limit: '250mb' }),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body) || req.body.length < 1024) {
+        res.status(400).json({ error: 'ملف الفيديو المرسل غير صالح أو فارغ.' });
+        return;
+      }
+
+      const rawTotalSec = Number(req.headers['x-video-duration'] || 120);
+      const totalDurationSec = Number.isFinite(rawTotalSec) && rawTotalSec > 1 ? rawTotalSec : 120;
+
+      const jobId = crypto.randomUUID();
+      const jobDir = path.join(WHATSAPP_JOBS_ROOT, jobId);
+
+      try {
+        await fs.promises.mkdir(jobDir, { recursive: true });
+        const inputExt = String(req.headers['content-type'] || '').includes('mp4') ? 'mp4' : 'webm';
+        const inputPath = path.join(jobDir, `source.${inputExt}`);
+        const segmentPattern = path.join(jobDir, 'part-%02d.mp4');
+        await fs.promises.writeFile(inputPath, req.body);
+
+        await execFileAsync(
+          '/usr/bin/ffmpeg',
+          [
+            '-y',
+            '-i',
+            inputPath,
+            '-map',
+            '0:v:0',
+            '-map',
+            '0:a?',
+            '-c:v',
+            'libx264',
+            '-profile:v',
+            'main',
+            '-level',
+            '4.0',
+            '-preset',
+            'veryfast',
+            '-crf',
+            '21',
+            '-maxrate',
+            '2800k',
+            '-bufsize',
+            '5600k',
+            '-vf',
+            'fps=30,format=yuv420p',
+            '-c:a',
+            'aac',
+            '-b:a',
+            '160k',
+            '-ac',
+            '2',
+            '-ar',
+            '48000',
+            '-force_key_frames',
+            'expr:gte(t,n_forced*30)',
+            '-sc_threshold',
+            '0',
+            '-f',
+            'segment',
+            '-segment_time',
+            '30',
+            '-reset_timestamps',
+            '1',
+            '-segment_format_options',
+            'movflags=+faststart',
+            segmentPattern,
+          ],
+          { timeout: 240_000, maxBuffer: 10 * 1024 * 1024 }
+        );
+
+        await fs.promises.rm(inputPath, { force: true }).catch(() => undefined);
+
+        const files = (await fs.promises.readdir(jobDir))
+          .filter((name) => /^part-\d{2}\.mp4$/.test(name))
+          .sort();
+
+        if (files.length === 0) {
+          throw new Error('لم يتم توليد أي مقاطع لحالة واتساب.');
+        }
+
+        const parts = await Promise.all(
+          files.map(async (fileName, index) => {
+            const stat = await fs.promises.stat(path.join(jobDir, fileName));
+            const startSec = index * 30;
+            const endSec = Math.min(totalDurationSec, (index + 1) * 30);
+            return {
+              index: index + 1,
+              fileName,
+              title: `الجزء ${index + 1}`,
+              timeRange: `${formatPartClock(startSec)} - ${formatPartClock(Math.max(startSec + 1, endSec))}`,
+              sizeBytes: stat.size,
+              url: `/api/video/whatsapp-part/${jobId}/${fileName}`,
+            };
+          })
+        );
+
+        // حذف تلقائي للملفات المؤقتة بعد 30 دقيقة
+        setTimeout(() => {
+          void fs.promises.rm(jobDir, { recursive: true, force: true }).catch(() => undefined);
+        }, 30 * 60 * 1000).unref();
+
+        res.json({ jobId, parts });
+      } catch (err) {
+        void fs.promises.rm(jobDir, { recursive: true, force: true }).catch(() => undefined);
+        const message = err instanceof Error ? err.message : 'تعذر تجهيز مقاطع حالة واتساب.';
+        res.status(500).json({ error: `تعذر تجهيز مقاطع حالة واتساب: ${message}` });
+      }
+    }
+  );
+
+  app.get('/api/video/whatsapp-part/:jobId/:fileName', async (req, res) => {
+    const jobId = String(req.params.jobId || '');
+    const fileName = String(req.params.fileName || '');
+    if (!/^[a-f0-9-]{8,64}$/i.test(jobId) || !/^part-\d{2}\.mp4$/.test(fileName)) {
+      res.status(400).json({ error: 'طلب غير صالح.' });
+      return;
+    }
+
+    const filePath = path.join(WHATSAPP_JOBS_ROOT, jobId, fileName);
+    try {
+      const stat = await fs.promises.stat(filePath);
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Length', String(stat.size));
+      res.setHeader('Content-Disposition', `attachment; filename="whatsapp-status-${fileName}"`);
+      fs.createReadStream(filePath).pipe(res);
+    } catch {
+      res.status(404).json({ error: 'انتهت صلاحية هذا المقطع، برجاء إعادة تجهيز أجزاء واتساب.' });
+    }
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

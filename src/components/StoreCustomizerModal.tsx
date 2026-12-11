@@ -91,6 +91,8 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
   const [prodDescription, setProdDescription] = useState('');
   const [prodSpecsText, setProdSpecsText] = useState('');
   const [prodImage, setProdImage] = useState('');
+  const [prodGallery, setProdGallery] = useState<string[]>([]);
+  const [prodGalleryUrlInput, setProdGalleryUrlInput] = useState('');
   const [prodBadge, setProdBadge] = useState('');
   const [prodSizesText, setProdSizesText] = useState('');
   const [prodColorsText, setProdColorsText] = useState('');
@@ -139,6 +141,8 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
     setProdDescription('');
     setProdSpecsText('');
     setProdImage('');
+    setProdGallery([]);
+    setProdGalleryUrlInput('');
     setProdBadge('');
     setProdSizesText('');
     setProdColorsText('');
@@ -154,6 +158,8 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
     setProdDescription(product.description);
     setProdSpecsText((product.specs || []).join('\n'));
     setProdImage(product.image);
+    setProdGallery(Array.isArray(product.gallery) ? product.gallery : []);
+    setProdGalleryUrlInput('');
     setProdBadge(product.badge || '');
     setProdSizesText((product.sizes || []).join('، '));
     setProdColorsText((product.colors || []).join('، '));
@@ -201,16 +207,28 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
       ? draft.products.find((p) => p.id === editingProductId)
       : undefined;
 
+    const mainImage = sanitizeProductImage(
+      prodImage,
+      existing?.image || draft.products[0]?.image || draft.heroImage
+    );
+
+    const cleanGallery: string[] = [];
+    for (const rawImg of prodGallery) {
+      const safe = sanitizeProductImage(rawImg, '');
+      if (safe && safe !== mainImage && !cleanGallery.includes(safe)) {
+        cleanGallery.push(safe);
+      }
+      if (cleanGallery.length >= 7) break;
+    }
+
     const product: Product = {
       id: editingProductId || `custom-${Date.now()}`,
       name: prodName.trim(),
       category: catMeta.id,
       categoryLabel: catMeta.label,
       price: Math.max(1, Math.round(Number(prodPrice) || 100)),
-      image: sanitizeProductImage(
-        prodImage,
-        existing?.image || draft.products[0]?.image || draft.heroImage
-      ),
+      image: mainImage,
+      ...(cleanGallery.length > 0 ? { gallery: cleanGallery } : {}),
       shortSpec: prodShortSpec.trim() || existing?.shortSpec || 'منتج مميز · جودة مضمونة',
       description:
         prodDescription.trim() ||
@@ -320,6 +338,12 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
         const cat =
           draft.categories.find((c) => c.id === item.category) ??
           draft.categories[idx % 3];
+        const cleanItemGallery = Array.isArray(item.gallery)
+          ? item.gallery
+              .map((g) => sanitizeProductImage(typeof g === 'string' ? g : '', ''))
+              .filter(Boolean)
+              .slice(0, 7)
+          : [];
         return {
           id: item.id || `json-prod-${idx}-${Date.now()}`,
           name: item.name?.trim() || `منتج رقم ${idx + 1}`,
@@ -327,6 +351,7 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
           categoryLabel: item.categoryLabel || cat.label,
           price: Number(item.price) > 0 ? Number(item.price) : 500,
           image: sanitizeProductImage(item.image, draft.heroImage),
+          ...(cleanItemGallery.length > 0 ? { gallery: cleanItemGallery } : {}),
           shortSpec: item.shortSpec || 'منتج متميز',
           description: item.description || item.shortSpec || 'متاح للطلب الآن.',
           specs: Array.isArray(item.specs) && item.specs.length > 0 ? item.specs : ['ضمان جودة'],
@@ -699,6 +724,96 @@ export const StoreCustomizerModal: React.FC<StoreCustomizerModalProps> = ({
                     />
                     <span>متاح بالمخزون</span>
                   </label>
+                </div>
+
+                {/* صور إضافية للمعرض (زوايا وتفاصيل المنتج) */}
+                <div className="space-y-2 rounded-xl border border-brand-accent/20 bg-white/5 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-200">
+                      صور إضافية للمعرض ({prodGallery.length}/7)
+                    </span>
+                    <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-brand-accent/35 bg-brand-surface/60 px-2.5 text-[11px] font-bold text-brand-accent hover:border-brand-accent">
+                      <ImagePlus className="h-3.5 w-3.5" />
+                      <span>رفع صور إضافية</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files || []);
+                          e.target.value = '';
+                          if (files.length === 0) return;
+                          const uploaded: string[] = [];
+                          for (const file of files.slice(0, 7 - prodGallery.length)) {
+                            try {
+                              const dataUrl = await compressProductImage(file);
+                              uploaded.push(dataUrl);
+                            } catch {
+                              // ignore invalid file
+                            }
+                          }
+                          if (uploaded.length > 0) {
+                            setProdGallery((prev) => [...prev, ...uploaded].slice(0, 7));
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={prodGalleryUrlInput}
+                      onChange={(e) => setProdGalleryUrlInput(e.target.value)}
+                      placeholder="أو الصق رابط صورة إضافية ثم اضغط إضافة..."
+                      className="min-h-[36px] min-w-[180px] flex-1 rounded-lg border border-brand-accent/20 bg-brand-bg/70 px-2.5 text-left text-xs text-white placeholder-slate-400 focus:border-brand-accent focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!prodGalleryUrlInput.trim() || prodGallery.length >= 7}
+                      onClick={() => {
+                        const safe = sanitizeProductImage(prodGalleryUrlInput, '');
+                        if (!safe) return;
+                        setProdGallery((prev) =>
+                          prev.includes(safe) || prev.length >= 7 ? prev : [...prev, safe]
+                        );
+                        setProdGalleryUrlInput('');
+                      }}
+                      className="min-h-[36px] rounded-lg border border-brand-accent/35 bg-brand-surface/70 px-3 text-xs font-bold text-brand-accent hover:border-brand-accent disabled:opacity-40"
+                    >
+                      إضافة رابط
+                    </button>
+                  </div>
+
+                  {prodGallery.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {prodGallery.map((imgSrc, idx) => (
+                        <div
+                          key={`${idx}-${imgSrc.slice(0, 24)}`}
+                          className="relative h-14 w-16 overflow-hidden rounded-lg border border-white/20 bg-brand-bg"
+                        >
+                          <img
+                            src={imgSrc}
+                            alt={`صورة إضافية ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            aria-label={`حذف الصورة الإضافية ${idx + 1}`}
+                            onClick={() =>
+                              setProdGallery((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="absolute left-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/80 text-white hover:bg-red-500"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <button

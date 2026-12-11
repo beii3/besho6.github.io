@@ -1,17 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BadgeCheck,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Lock,
+  Maximize2,
   MessageCircle,
+  RotateCcw,
   Scale,
   Send,
   Share2,
   ShoppingBag,
   Star,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { AuthUser, Product, ProductReview } from '../types';
 import { FORMAT_PRICE } from '../data/products';
@@ -34,6 +40,66 @@ interface ProductModalProps {
     productId: string,
     variant?: { selectedSize?: string; selectedColor?: string }
   ) => void;
+}
+
+interface GallerySlide {
+  id: string;
+  src: string;
+  label: string;
+  focusScale: number;
+  focusOrigin: string;
+}
+
+function buildProductGallerySlides(product: Product): GallerySlide[] {
+  const uniqueUrls: string[] = [];
+  for (const url of [product.image, ...(product.gallery || [])]) {
+    const clean = (url || '').trim();
+    if (clean && !uniqueUrls.includes(clean)) {
+      uniqueUrls.push(clean);
+    }
+  }
+
+  if (uniqueUrls.length >= 2) {
+    return uniqueUrls.map((src, idx) => ({
+      id: `${product.id}-img-${idx}`,
+      src,
+      label: idx === 0 ? 'الرئيسية' : `زاوية ${idx + 1}`,
+      focusScale: 1,
+      focusOrigin: '50% 50%',
+    }));
+  }
+
+  const baseSrc = uniqueUrls[0] || product.image;
+  return [
+    {
+      id: `${product.id}-full`,
+      src: baseSrc,
+      label: 'كامل',
+      focusScale: 1,
+      focusOrigin: '50% 50%',
+    },
+    {
+      id: `${product.id}-center`,
+      src: baseSrc,
+      label: 'المنتصف',
+      focusScale: 1.85,
+      focusOrigin: '50% 52%',
+    },
+    {
+      id: `${product.id}-front`,
+      src: baseSrc,
+      label: 'المقدمة',
+      focusScale: 2.0,
+      focusOrigin: '80% 48%',
+    },
+    {
+      id: `${product.id}-rear`,
+      src: baseSrc,
+      label: 'التفاصيل',
+      focusScale: 2.0,
+      focusOrigin: '20% 52%',
+    },
+  ];
 }
 
 function formatWhatsAppEgypt(rawPhone: string): string {
@@ -68,16 +134,66 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [selectedColor, setSelectedColor] = useState<string | undefined>(undefined);
   const [linkCopied, setLinkCopied] = useState(false);
 
+  // معرض الصور والتكبير الاحترافي
+  const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [manualZoom, setManualZoom] = useState(1);
+  const [hoverOrigin, setHoverOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxZoom, setLightboxZoom] = useState(1);
+  const [lightboxPan, setLightboxPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    target: 'stage' | 'lightbox';
+  } | null>(null);
+
+  const slides = useMemo(
+    () => (product ? buildProductGallerySlides(product) : []),
+    [product]
+  );
+
   useEffect(() => {
     if (!product) return;
     const { sizes, colors } = resolveProductVariants(product);
     setSelectedSize(sizes[0]);
     setSelectedColor(colors[0]);
     setLinkCopied(false);
+    setActiveSlideIdx(0);
+    setManualZoom(1);
+    setHoverOrigin(null);
+    setPanOffset({ x: 0, y: 0 });
+    setLightboxOpen(false);
+    setLightboxZoom(1);
+    setLightboxPan({ x: 0, y: 0 });
   }, [product?.id]);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setLightboxOpen(false);
+      } else if (e.key === 'ArrowLeft') {
+        setActiveSlideIdx((prev) => (prev + 1) % Math.max(1, slides.length));
+        setLightboxZoom(1);
+        setLightboxPan({ x: 0, y: 0 });
+      } else if (e.key === 'ArrowRight') {
+        setActiveSlideIdx((prev) => (prev - 1 + Math.max(1, slides.length)) % Math.max(1, slides.length));
+        setLightboxZoom(1);
+        setLightboxPan({ x: 0, y: 0 });
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [lightboxOpen, slides.length]);
 
   if (!product) return null;
 
+  const activeSlide = slides[activeSlideIdx] ?? slides[0];
   const { sizes, colors } = resolveProductVariants(product);
   const effectiveSize = selectedSize ?? sizes[0];
   const effectiveColor = selectedColor ?? colors[0];
@@ -87,6 +203,28 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       ? (productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length).toFixed(1)
       : null;
   const isOut = product.inStock === false;
+
+  const effectiveScale =
+    manualZoom > 1
+      ? manualZoom
+      : hoverOrigin
+        ? Math.max(2.3, activeSlide.focusScale)
+        : activeSlide.focusScale;
+  const effectiveOrigin =
+    manualZoom > 1
+      ? '50% 50%'
+      : hoverOrigin
+        ? `${hoverOrigin.x}% ${hoverOrigin.y}%`
+        : activeSlide.focusOrigin;
+
+  const handleSelectSlide = (idx: number) => {
+    const safe = ((idx % slides.length) + slides.length) % slides.length;
+    setActiveSlideIdx(safe);
+    setManualZoom(1);
+    setPanOffset({ x: 0, y: 0 });
+    setLightboxZoom(1);
+    setLightboxPan({ x: 0, y: 0 });
+  };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,26 +260,205 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         aria-modal="true"
         aria-label={product.name}
         onClick={(e) => e.stopPropagation()}
-        className="glass-card relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl"
+        className="glass-card relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="إغلاق التفاصيل"
-          className="absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-brand-bg/80 text-white hover:border-brand-accent"
+          className="absolute left-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-brand-bg/80 text-white hover:border-brand-accent"
         >
           <X className="h-5 w-5" />
         </button>
 
         <div className="grid grid-cols-1 md:grid-cols-2">
-          <div className="product-media-stage relative overflow-hidden">
-            <img
-              src={product.image}
-              alt={product.name}
-              referrerPolicy="no-referrer"
-              className="product-media-img h-64 w-full object-cover md:h-full"
-            />
-            <div aria-hidden="true" className="product-media-vignette pointer-events-none absolute inset-0" />
+          {/* معرض الصور التفاعلي + الزوم الاحترافي */}
+          <div className="flex flex-col border-b border-brand-accent/15 md:border-b-0 md:border-l">
+            <div
+              className={`product-media-stage relative h-72 w-full select-none overflow-hidden sm:h-80 md:h-[360px] ${
+                manualZoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+              }`}
+              onMouseMove={(e) => {
+                if (manualZoom > 1 || dragStateRef.current?.active) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+                const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+                setHoverOrigin({ x, y });
+              }}
+              onMouseLeave={() => {
+                setHoverOrigin(null);
+              }}
+              onPointerDown={(e) => {
+                if (manualZoom <= 1) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                dragStateRef.current = {
+                  active: true,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origX: panOffset.x,
+                  origY: panOffset.y,
+                  target: 'stage',
+                };
+              }}
+              onPointerMove={(e) => {
+                const drag = dragStateRef.current;
+                if (!drag || !drag.active || drag.target !== 'stage') return;
+                const dx = e.clientX - drag.startX;
+                const dy = e.clientY - drag.startY;
+                const maxPan = 140 * (manualZoom - 1);
+                setPanOffset({
+                  x: Math.max(-maxPan, Math.min(maxPan, drag.origX + dx)),
+                  y: Math.max(-maxPan, Math.min(maxPan, drag.origY + dy)),
+                });
+              }}
+              onPointerUp={() => {
+                if (dragStateRef.current?.target === 'stage') {
+                  dragStateRef.current = null;
+                }
+              }}
+              onClick={() => {
+                if (manualZoom === 1) {
+                  setManualZoom(2.2);
+                  setPanOffset({ x: 0, y: 0 });
+                }
+              }}
+            >
+              <img
+                src={activeSlide.src}
+                alt={`${product.name} - ${activeSlide.label}`}
+                referrerPolicy="no-referrer"
+                draggable={false}
+                style={{
+                  transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${effectiveScale})`,
+                  transformOrigin: effectiveOrigin,
+                }}
+                className="product-media-img h-full w-full object-cover transition-transform duration-150 ease-out"
+              />
+              <div aria-hidden="true" className="product-media-vignette pointer-events-none absolute inset-0" />
+
+              {/* شريط أدوات التكبير وملء الشاشة */}
+              <div
+                className="absolute bottom-3 left-3 right-3 z-10 flex items-center justify-between gap-2"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-brand-bg/85 p-1 backdrop-blur-md">
+                  <button
+                    type="button"
+                    aria-label="تكبير الصورة"
+                    onClick={() => {
+                      setManualZoom((prev) => Math.min(3.4, Number((prev + 0.7).toFixed(1))));
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-brand-accent hover:text-brand-bg"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="تصغير الصورة"
+                    onClick={() => {
+                      setManualZoom((prev) => {
+                        const next = Math.max(1, Number((prev - 0.7).toFixed(1)));
+                        if (next === 1) setPanOffset({ x: 0, y: 0 });
+                        return next;
+                      });
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-brand-accent hover:text-brand-bg"
+                  >
+                    <ZoomOut className="h-3.5 w-3.5" />
+                  </button>
+                  {manualZoom > 1 && (
+                    <button
+                      type="button"
+                      aria-label="إعادة ضبط التكبير"
+                      onClick={() => {
+                        setManualZoom(1);
+                        setPanOffset({ x: 0, y: 0 });
+                      }}
+                      className="flex h-7 items-center gap-1 rounded-lg px-2 text-[10px] font-bold text-brand-accent hover:bg-white/10"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>{manualZoom.toFixed(1)}x</span>
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxZoom(1);
+                    setLightboxPan({ x: 0, y: 0 });
+                    setLightboxOpen(true);
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/20 bg-brand-bg/85 px-2.5 text-[11px] font-bold text-white backdrop-blur-md hover:border-brand-accent hover:text-brand-accent"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  <span>تكبير كامل</span>
+                </button>
+              </div>
+
+              {slides.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="الصورة السابقة"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectSlide(activeSlideIdx - 1);
+                    }}
+                    className="absolute right-2.5 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-brand-bg/75 text-white hover:border-brand-accent"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="الصورة التالية"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectSlide(activeSlideIdx + 1);
+                    }}
+                    className="absolute left-2.5 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-brand-bg/75 text-white hover:border-brand-accent"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* شريط الصور المصغرة */}
+            <div className="flex items-center gap-2 overflow-x-auto bg-brand-bg/60 p-3">
+              {slides.map((slide, idx) => {
+                const isActive = idx === activeSlideIdx;
+                return (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    onClick={() => handleSelectSlide(idx)}
+                    className={`group relative flex h-16 w-20 shrink-0 flex-col overflow-hidden rounded-xl border transition-all ${
+                      isActive
+                        ? 'border-brand-accent ring-2 ring-brand-accent/40'
+                        : 'border-white/15 opacity-75 hover:border-brand-accent/50 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={slide.src}
+                      alt={slide.label}
+                      referrerPolicy="no-referrer"
+                      style={{
+                        transform: `scale(${slide.focusScale})`,
+                        transformOrigin: slide.focusOrigin,
+                      }}
+                      className="h-full w-full object-cover"
+                    />
+                    <span className="absolute inset-x-0 bottom-0 bg-brand-bg/85 py-0.5 text-center text-[9px] font-bold text-white">
+                      {slide.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="px-3 pb-2.5 text-[11px] text-slate-400">
+              حرّك الماوس أو المس الصورة للتكبير وفحص التفاصيل، أو اضغط «تكبير كامل» للمعاينة الشاملة.
+            </p>
           </div>
 
           <div className="flex flex-col justify-between p-6">
@@ -485,6 +802,221 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </div>
         </div>
       </div>
+
+      {lightboxOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`معاينة مكبرة — ${product.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setLightboxOpen(false);
+          }}
+          className="fixed inset-0 z-[70] flex flex-col bg-black/92 backdrop-blur-md"
+        >
+          {/* شريط التحكم العلوي */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-brand-bg/85 px-4 py-3 sm:px-6"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-display text-sm font-bold text-white sm:text-base">
+                {product.name}
+              </p>
+              <p className="text-[11px] text-brand-accent">
+                {activeSlide.label} · {activeSlideIdx + 1} / {slides.length}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 p-1">
+                <button
+                  type="button"
+                  aria-label="تصغير"
+                  onClick={() => {
+                    setLightboxZoom((prev) => {
+                      const next = Math.max(1, Number((prev - 0.6).toFixed(1)));
+                      if (next === 1) setLightboxPan({ x: 0, y: 0 });
+                      return next;
+                    });
+                  }}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white hover:bg-brand-accent hover:text-brand-bg"
+                >
+                  <ZoomOut className="h-4 w-4" />
+                </button>
+                <span className="min-w-[44px] text-center text-xs font-bold text-white tabular-nums">
+                  {Math.round(lightboxZoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  aria-label="تكبير"
+                  onClick={() => {
+                    setLightboxZoom((prev) => Math.min(4, Number((prev + 0.6).toFixed(1))));
+                  }}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white hover:bg-brand-accent hover:text-brand-bg"
+                >
+                  <ZoomIn className="h-4 w-4" />
+                </button>
+                {lightboxZoom > 1 && (
+                  <button
+                    type="button"
+                    aria-label="إعادة الضبط"
+                    onClick={() => {
+                      setLightboxZoom(1);
+                      setLightboxPan({ x: 0, y: 0 });
+                    }}
+                    className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-bold text-brand-accent hover:bg-white/10"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>إعادة</span>
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                aria-label="إغلاق المعاينة المكبرة"
+                onClick={() => setLightboxOpen(false)}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/5 text-white hover:border-brand-accent hover:text-brand-accent"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+
+          {/* منطقة العرض المكبرة */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex flex-1 items-center justify-center overflow-hidden p-4 sm:p-8"
+          >
+            <div
+              className={`relative flex h-full w-full max-w-5xl select-none items-center justify-center overflow-hidden rounded-2xl ${
+                lightboxZoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+              }`}
+              onPointerDown={(e) => {
+                if (lightboxZoom <= 1) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                dragStateRef.current = {
+                  active: true,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origX: lightboxPan.x,
+                  origY: lightboxPan.y,
+                  target: 'lightbox',
+                };
+              }}
+              onPointerMove={(e) => {
+                const drag = dragStateRef.current;
+                if (!drag || !drag.active || drag.target !== 'lightbox') return;
+                const dx = e.clientX - drag.startX;
+                const dy = e.clientY - drag.startY;
+                const maxPan = 260 * (lightboxZoom - 1);
+                setLightboxPan({
+                  x: Math.max(-maxPan, Math.min(maxPan, drag.origX + dx)),
+                  y: Math.max(-maxPan, Math.min(maxPan, drag.origY + dy)),
+                });
+              }}
+              onPointerUp={() => {
+                if (dragStateRef.current?.target === 'lightbox') {
+                  dragStateRef.current = null;
+                }
+              }}
+              onPointerCancel={() => {
+                if (dragStateRef.current?.target === 'lightbox') {
+                  dragStateRef.current = null;
+                }
+              }}
+              onClick={() => {
+                if (lightboxZoom === 1) {
+                  setLightboxZoom(2.2);
+                  setLightboxPan({ x: 0, y: 0 });
+                }
+              }}
+              onDoubleClick={() => {
+                if (lightboxZoom > 1) {
+                  setLightboxZoom(1);
+                  setLightboxPan({ x: 0, y: 0 });
+                } else {
+                  setLightboxZoom(2.4);
+                }
+              }}
+            >
+              <img
+                src={activeSlide.src}
+                alt={`${product.name} - ${activeSlide.label}`}
+                referrerPolicy="no-referrer"
+                draggable={false}
+                style={{
+                  transform: `translate(${lightboxPan.x}px, ${lightboxPan.y}px) scale(${
+                    lightboxZoom > 1 ? lightboxZoom : activeSlide.focusScale
+                  })`,
+                  transformOrigin: lightboxZoom > 1 ? '50% 50%' : activeSlide.focusOrigin,
+                }}
+                className="max-h-full max-w-full rounded-2xl object-contain transition-transform duration-150 ease-out"
+              />
+            </div>
+
+            {slides.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="الصورة السابقة"
+                  onClick={() => handleSelectSlide(activeSlideIdx - 1)}
+                  className="absolute right-4 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-brand-bg/85 text-white hover:border-brand-accent hover:text-brand-accent"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="الصورة التالية"
+                  onClick={() => handleSelectSlide(activeSlideIdx + 1)}
+                  className="absolute left-4 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-brand-bg/85 text-white hover:border-brand-accent hover:text-brand-accent"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* شريط المصغرات السفلي */}
+          {slides.length > 1 && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center justify-center gap-2.5 overflow-x-auto border-t border-white/10 bg-brand-bg/85 px-4 py-3"
+            >
+              {slides.map((slide, idx) => {
+                const isActive = idx === activeSlideIdx;
+                return (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    onClick={() => handleSelectSlide(idx)}
+                    className={`relative h-14 w-18 shrink-0 overflow-hidden rounded-xl border transition-all ${
+                      isActive
+                        ? 'border-brand-accent ring-2 ring-brand-accent/50'
+                        : 'border-white/15 opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={slide.src}
+                      alt={slide.label}
+                      referrerPolicy="no-referrer"
+                      style={{
+                        transform: `scale(${slide.focusScale})`,
+                        transformOrigin: slide.focusOrigin,
+                      }}
+                      className="h-full w-full object-cover"
+                    />
+                    <span className="absolute inset-x-0 bottom-0 bg-brand-bg/85 py-0.5 text-center text-[9px] font-bold text-white">
+                      {slide.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

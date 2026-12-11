@@ -431,11 +431,48 @@ export async function markSupportThreadRead(user: AuthUser, threadId: string): P
   }
 }
 
+export async function compressChatImageFile(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('يرجى اختيار ملف صورة صالح (JPG أو PNG أو WebP).');
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error('حجم الصورة كبير جداً، يرجى اختيار صورة أصغر من 15 ميجابايت.');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('تعذر قراءة الصورة المختارة.'));
+      el.src = objectUrl;
+    });
+
+    const maxDim = 1080;
+    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('تعذر معالجة الصورة.');
+
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    if (dataUrl.length > 750_000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export async function sendSupportMessage(params: {
   user: AuthUser;
   threadId: string;
   senderRole: 'customer' | 'owner';
   text: string;
+  imageUrl?: string;
   id?: string;
 }): Promise<{ message: SupportMessage | null; thread: SupportThread | null; error: string | null }> {
   const senderName =
@@ -456,6 +493,7 @@ export async function sendSupportMessage(params: {
         senderRole: params.senderRole,
         senderName,
         text: params.text,
+        ...(params.imageUrl ? { imageUrl: params.imageUrl } : {}),
         customerEmail: params.senderRole === 'customer' ? params.user.email : undefined,
         customerAvatar: params.senderRole === 'customer' ? params.user.avatarUrl : undefined,
       }),

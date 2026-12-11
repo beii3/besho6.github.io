@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BarChart3,
   Headphones,
+  ImagePlus,
   MapPin,
   MessageSquare,
   Package,
@@ -26,6 +27,7 @@ import type {
 } from '../types';
 import { FORMAT_PRICE } from '../data/products';
 import {
+  compressChatImageFile,
   markSupportThreadRead,
   sendSupportMessage,
   updateAdminOrderStatus,
@@ -73,6 +75,10 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
   const [tab, setTab] = useState<'orders' | 'support' | 'analytics'>('orders');
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [replyImage, setReplyImage] = useState<string | null>(null);
+  const [processingReplyImg, setProcessingReplyImg] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [zoomedChatImg, setZoomedChatImg] = useState<string | null>(null);
   const [sendingReply, setSendingReply] = useState(false);
   const [editingPhone, setEditingPhone] = useState(false);
   const [phoneInput, setPhoneInput] = useState(supportPhone);
@@ -85,6 +91,9 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
       setPhoneInput(supportPhone);
       setEditingPhone(false);
       setPhoneError(null);
+      setReplyImage(null);
+      setReplyError(null);
+      setZoomedChatImg(null);
     }
   }, [open, supportPhone]);
 
@@ -184,11 +193,28 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
     await updateAdminOrderStatus(user, orderId, nextStatus);
   };
 
+  const handlePickReplyImage = async (file: File | undefined | null) => {
+    if (!file) return;
+    setReplyError(null);
+    setProcessingReplyImg(true);
+    try {
+      const compressed = await compressChatImageFile(file);
+      setReplyImage(compressed);
+    } catch (err) {
+      setReplyError(err instanceof Error ? err.message : 'تعذر تجهيز الصورة.');
+    } finally {
+      setProcessingReplyImg(false);
+    }
+  };
+
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread || !replyText.trim() || sendingReply) return;
+    if (!activeThread || (!replyText.trim() && !replyImage) || sendingReply || processingReplyImg) return;
     const clean = replyText.trim();
+    const attachedImg = replyImage;
     setReplyText('');
+    setReplyImage(null);
+    setReplyError(null);
     setSendingReply(true);
     try {
       const res = await sendSupportMessage({
@@ -196,8 +222,13 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
         threadId: activeThread.threadId,
         senderRole: 'owner',
         text: clean,
+        ...(attachedImg ? { imageUrl: attachedImg } : {}),
       });
-      if (res.thread) {
+      if (res.error) {
+        setReplyText(clean);
+        setReplyImage(attachedImg);
+        setReplyError(res.error);
+      } else if (res.thread) {
         onThreadsChange(
           threads.map((t) => (t.threadId === res.thread!.threadId ? res.thread! : t))
         );
@@ -759,7 +790,7 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                             )}
                           </div>
                           <p className="mt-0.5 truncate text-xs text-slate-400">
-                            {lastMsg?.text || 'بدء محادثة جديدة'}
+                            {lastMsg?.text || (lastMsg?.imageUrl ? '📷 صورة مرفقة' : 'بدء محادثة جديدة')}
                           </p>
                         </div>
                       </button>
@@ -808,13 +839,26 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                               {isOwnerMsg ? 'ردك (المالك)' : activeThread.customerName}
                             </span>
                             <div
-                              className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                              className={`max-w-[80%] space-y-2 rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                                 isOwnerMsg
                                   ? 'rounded-tr-sm bg-brand-accent font-medium text-brand-bg'
                                   : 'rounded-tl-sm border border-white/15 bg-brand-bg/80 text-white'
                               }`}
                             >
-                              {msg.text}
+                              {msg.imageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setZoomedChatImg(msg.imageUrl!)}
+                                  className="block overflow-hidden rounded-xl border border-black/15"
+                                >
+                                  <img
+                                    src={msg.imageUrl}
+                                    alt="صورة مرفقة في المحادثة"
+                                    className="max-h-52 w-full object-cover transition-transform hover:scale-105"
+                                  />
+                                </button>
+                              )}
+                              {msg.text && <p className="whitespace-pre-wrap">{msg.text}</p>}
                             </div>
                           </div>
                         );
@@ -822,20 +866,83 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
                       <div ref={bottomRef} />
                     </div>
 
+                    {replyError && (
+                      <p className="border-t border-red-400/20 bg-red-500/15 px-4 py-2 text-xs text-red-200">
+                        {replyError}
+                      </p>
+                    )}
+
+                    {replyImage && (
+                      <div className="flex items-center justify-between gap-2 border-t border-brand-accent/15 bg-brand-surface/55 px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <img
+                            src={replyImage}
+                            alt="معاينة الصورة المرفقة"
+                            className="h-12 w-12 rounded-lg border border-brand-accent/40 object-cover"
+                          />
+                          <span className="text-[11px] font-medium text-brand-accent">
+                            صورة جاهزة للإرسال للعميل
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setReplyImage(null)}
+                          aria-label="إلغاء الصورة"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-300 hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+
                     <form
                       onSubmit={handleSendReply}
                       className="flex items-center gap-2 border-t border-brand-accent/15 bg-brand-bg/70 p-3"
                     >
+                      <label
+                        title="إرفاق صورة للعميل"
+                        className={`flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-brand-accent/30 bg-white/5 text-brand-accent transition-colors hover:border-brand-accent ${
+                          processingReplyImg ? 'opacity-50' : ''
+                        }`}
+                      >
+                        <ImagePlus className="h-4 w-4" />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={processingReplyImg || sendingReply}
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            void handlePickReplyImage(file);
+                            e.currentTarget.value = '';
+                          }}
+                        />
+                      </label>
                       <input
                         type="text"
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
-                        placeholder={`اكتب ردك لـ ${activeThread.customerName}...`}
+                        onPaste={(e) => {
+                          const items = e.clipboardData?.items;
+                          if (!items) return;
+                          for (const item of items) {
+                            if (item.type.startsWith('image/')) {
+                              e.preventDefault();
+                              void handlePickReplyImage(item.getAsFile());
+                              break;
+                            }
+                          }
+                        }}
+                        placeholder={`اكتب ردك أو الصق صورة لـ ${activeThread.customerName}...`}
                         className="min-h-[44px] flex-1 rounded-xl border border-brand-accent/25 bg-white/5 px-4 text-xs text-white placeholder-slate-400 focus:border-brand-accent focus:outline-none"
                       />
                       <button
                         type="submit"
-                        disabled={sendingReply || !replyText.trim()}
+                        disabled={
+                          sendingReply ||
+                          processingReplyImg ||
+                          (!replyText.trim() && !replyImage)
+                        }
                         className="btn-cyan-gradient flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs disabled:opacity-50"
                       >
                         <Send className="h-3.5 w-3.5" />
@@ -854,6 +961,28 @@ export const OwnerInboxModal: React.FC<OwnerInboxModalProps> = ({
           )}
         </div>
       </div>
+
+      {zoomedChatImg && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+          onClick={() => setZoomedChatImg(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedChatImg(null)}
+            aria-label="إغلاق الصورة"
+            className="absolute left-4 top-4 flex h-10 w-10 items-center justify-center rounded-xl border border-white/25 bg-black/60 text-white hover:border-brand-accent"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={zoomedChatImg}
+            alt="عرض الصورة بالحجم الكامل"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 };

@@ -1,14 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   Film,
   Loader2,
+  MessageCircle,
   Mic,
+  Monitor,
   Pause,
   Play,
   RotateCcw,
+  Share2,
+  Smartphone,
   Volume2,
   VolumeX,
   X,
@@ -71,6 +76,17 @@ interface CachedAudioClip {
   blobUrl: string;
   arrayBuffer: ArrayBuffer;
   durationSec: number;
+}
+
+type VideoAspectMode = '16:9' | '9:16';
+
+interface WhatsAppStatusPart {
+  index: number;
+  fileName: string;
+  title: string;
+  timeRange: string;
+  sizeBytes: number;
+  url: string;
 }
 
 // 12 chapters × 10 seconds = 120 seconds (2:00 full walkthrough)
@@ -381,6 +397,9 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportNote, setExportNote] = useState<string | null>(null);
+  const [aspectMode, setAspectMode] = useState<VideoAspectMode>('16:9');
+  const [whatsappParts, setWhatsappParts] = useState<WhatsAppStatusPart[]>([]);
+  const [sharingPartIdx, setSharingPartIdx] = useState<number | null>(null);
 
   const isPlayingRef = useRef(true);
   const activeIdxRef = useRef(0);
@@ -388,6 +407,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   const durationsRef = useRef<number[]>(Array(12).fill(FALLBACK_CHAPTER_SEC));
   const voiceEnabledRef = useRef(true);
   const selectedVoiceRef = useRef<EgyptianVoiceId>('Charon');
+  const aspectModeRef = useRef<VideoAspectMode>('16:9');
   const currentPlayingKeyRef = useRef<string | null>(null);
   const waitingAudioRef = useRef(false);
   const postAudioHoldRef = useRef(0);
@@ -403,6 +423,10 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   useEffect(() => {
     selectedVoiceRef.current = selectedVoice;
   }, [selectedVoice]);
+
+  useEffect(() => {
+    aspectModeRef.current = aspectMode;
+  }, [aspectMode]);
 
   useEffect(() => {
     durationsRef.current = chapterDurations;
@@ -633,6 +657,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     isPlayingRef.current = true;
     setExportNote(null);
     setAudioError(null);
+    setWhatsappParts([]);
     return () => {
       stopAudioPlayback();
     };
@@ -677,10 +702,12 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     idx: number,
     localTime: number,
     globalTime: number,
-    forceExportActive = false
+    forceExportActive = false,
+    mode: VideoAspectMode = aspectModeRef.current
   ) => {
-    const W = 1280;
-    const H = 720;
+    const isPortrait = mode === '9:16';
+    const W = isPortrait ? 720 : 1280;
+    const H = isPortrait ? 1280 : 720;
     const chDuration = durationsRef.current[idx] || FALLBACK_CHAPTER_SEC;
     const enter = easeOutCubic(localTime / 0.58);
     const outro =
@@ -714,8 +741,8 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     ctx.fillRect(0, 0, W, H);
 
     for (const orb of bokehOrbs) {
-      const ox = orb.x + Math.sin(globalTime * 0.45 + orb.phase) * 32;
-      const oy = orb.y + Math.cos(globalTime * 0.35 + orb.phase) * 24;
+      const ox = (orb.x / 1280) * W + Math.sin(globalTime * 0.45 + orb.phase) * 28;
+      const oy = (orb.y / 720) * H + Math.cos(globalTime * 0.35 + orb.phase) * 24;
       const g = ctx.createRadialGradient(ox, oy, 8, ox, oy, orb.r * 2.1);
       g.addColorStop(0, `rgba(${orb.phase % 2 > 1 ? accentRgb : primaryRgb}, 0.2)`);
       g.addColorStop(1, `rgba(${primaryRgb}, 0)`);
@@ -723,13 +750,15 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
       ctx.fillRect(0, 0, W, H);
     }
 
+    const bottomBarH = isPortrait ? 148 : 86;
+
     ctx.save();
     ctx.strokeStyle = `rgba(${accentRgb}, 0.045)`;
     ctx.lineWidth = 1;
     for (let gx = 0; gx < W; gx += 80) {
       ctx.beginPath();
       ctx.moveTo(gx, 68);
-      ctx.lineTo(gx, H - 86);
+      ctx.lineTo(gx, H - bottomBarH);
       ctx.stroke();
     }
     ctx.restore();
@@ -759,12 +788,12 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
-    ctx.font = '800 22px Cairo, sans-serif';
+    ctx.font = isPortrait ? '800 19px Cairo, sans-serif' : '800 22px Cairo, sans-serif';
     ctx.fillStyle = cAccent;
-    ctx.fillText(storeName, W - 44, 42);
+    ctx.fillText(storeName, W - (isPortrait ? 28 : 44), 42);
 
-    const stepW = 24;
-    const stepGap = 6;
+    const stepW = isPortrait ? 14 : 24;
+    const stepGap = isPortrait ? 4 : 6;
     const totalDotsW = chapters.length * (stepW + stepGap) - stepGap;
     const dotsStartX = W / 2 - totalDotsW / 2;
     for (let c = 0; c < chapters.length; c += 1) {
@@ -781,32 +810,37 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     }
 
     ctx.textAlign = 'left';
-    ctx.font = '700 15px Cairo, sans-serif';
+    ctx.font = isPortrait ? '700 13.5px Cairo, sans-serif' : '700 15px Cairo, sans-serif';
     ctx.fillStyle = cText;
-    ctx.fillText(`${idx + 1} / ${chapters.length}`, 44, 41);
+    ctx.fillText(`${idx + 1} / ${chapters.length}`, isPortrait ? 26 : 44, 41);
 
     const activeVoiceWave =
       voiceEnabledRef.current &&
       !waitingAudioRef.current &&
       (forceExportActive || exporting || isPlayingRef.current);
+    const waveStartX = isPortrait ? 92 : 118;
     for (let b = 0; b < 5; b += 1) {
       const bh = activeVoiceWave
-        ? 8 + Math.abs(Math.sin(globalTime * 8.2 + b * 1.15)) * 16
+        ? 8 + Math.abs(Math.sin(globalTime * 8.2 + b * 1.15)) * 15
         : 5;
-      drawRoundedRect(ctx, 118 + b * 8, 34 - bh / 2, 4.5, bh, 2);
+      drawRoundedRect(ctx, waveStartX + b * 7.5, 34 - bh / 2, 4.2, bh, 2);
       ctx.fillStyle = activeVoiceWave ? cAccent : `rgba(${textRgb}, 0.3)`;
       ctx.fill();
     }
     ctx.restore();
 
-    // Right Column: Title, Subtitle, Highlights (RTL)
+    // Text Narrative Column (Right in 16:9, Top Half in 9:16)
     ctx.save();
     ctx.globalAlpha = alpha;
-    const slideOffset = (1 - enter) * 30;
+    const slideOffset = (1 - enter) * 28;
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
 
-    drawRoundedRect(ctx, W - 325 + slideOffset, 90, 280, 34, 10);
+    const textRightX = isPortrait ? W - 32 : W - 46;
+    const badgeW = isPortrait ? 310 : 280;
+    const badgeX = (isPortrait ? W - 32 : W - 45) - badgeW;
+
+    drawRoundedRect(ctx, badgeX + slideOffset, 88, badgeW, 34, 10);
     ctx.fillStyle = `rgba(${primaryRgb}, 0.48)`;
     ctx.fill();
     ctx.strokeStyle = `rgba(${accentRgb}, 0.52)`;
@@ -815,34 +849,38 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
     ctx.font = '700 13.5px Cairo, sans-serif';
     ctx.fillStyle = cAccent;
-    ctx.fillText(chapter.badge, W - 58 + slideOffset, 112);
+    ctx.fillText(chapter.badge, textRightX - 14 + slideOffset, 110);
 
-    ctx.font = '800 34px Cairo, sans-serif';
+    const maxTextW = isPortrait ? 656 : 540;
+    ctx.font = isPortrait ? '800 31px Cairo, sans-serif' : '800 34px Cairo, sans-serif';
     ctx.fillStyle = cText;
-    const titleLines = wrapArabicLines(ctx, chapter.title, 540);
-    let textY = 166;
+    const titleLines = wrapArabicLines(ctx, chapter.title, maxTextW);
+    let textY = isPortrait ? 160 : 166;
     for (const line of titleLines) {
-      ctx.fillText(line, W - 46 + slideOffset, textY);
-      textY += 43;
+      ctx.fillText(line, textRightX + slideOffset, textY);
+      textY += isPortrait ? 39 : 43;
     }
 
-    ctx.font = '500 17.5px Cairo, sans-serif';
+    ctx.font = isPortrait ? '500 16.5px Cairo, sans-serif' : '500 17.5px Cairo, sans-serif';
     ctx.fillStyle = cSecondary;
-    const subLines = wrapArabicLines(ctx, chapter.subtitle, 540);
-    textY += 4;
+    const subLines = wrapArabicLines(ctx, chapter.subtitle, maxTextW);
+    textY += 2;
     for (const line of subLines) {
-      ctx.fillText(line, W - 46 + slideOffset, textY);
-      textY += 26;
+      ctx.fillText(line, textRightX + slideOffset, textY);
+      textY += isPortrait ? 24 : 26;
     }
 
-    textY += 18;
+    textY += isPortrait ? 14 : 18;
+    const cardRowW = isPortrait ? 656 : 544;
+    const cardRowH = isPortrait ? 48 : 54;
+    const cardStepY = isPortrait ? 57 : 66;
     chapter.highlights.forEach((item, hIdx) => {
       const hEnter = easeOutBack((localTime - 0.16 * (hIdx + 1)) / 0.48);
       ctx.save();
       ctx.globalAlpha = alpha * Math.max(0, Math.min(1, hEnter));
-      const hx = W - 46 + (1 - Math.min(1, hEnter)) * 24;
+      const hx = textRightX + (1 - Math.min(1, hEnter)) * 24;
 
-      drawRoundedRect(ctx, hx - 544, textY - 24, 544, 54, 13);
+      drawRoundedRect(ctx, hx - cardRowW, textY - 22, cardRowW, cardRowH, 13);
       ctx.fillStyle = `rgba(${surfaceRgb}, 0.9)`;
       ctx.fill();
       ctx.strokeStyle = `rgba(${accentRgb}, 0.28)`;
@@ -851,28 +889,28 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
       ctx.fillStyle = cAccent;
       ctx.beginPath();
-      ctx.arc(hx - 24, textY + 3, 10, 0, Math.PI * 2);
+      ctx.arc(hx - 24, textY + 2, 10, 0, Math.PI * 2);
       ctx.fill();
       ctx.font = '800 12px Cairo, sans-serif';
       ctx.fillStyle = accentInk;
       ctx.textAlign = 'center';
-      ctx.fillText('✓', hx - 24, textY + 7);
+      ctx.fillText('✓', hx - 24, textY + 6);
 
       ctx.textAlign = 'right';
-      ctx.font = '600 14.5px Cairo, sans-serif';
+      ctx.font = isPortrait ? '600 14px Cairo, sans-serif' : '600 14.5px Cairo, sans-serif';
       ctx.fillStyle = cText;
-      ctx.fillText(item, hx - 44, textY + 7);
+      ctx.fillText(item, hx - 44, textY + 6);
       ctx.restore();
 
-      textY += 66;
+      textY += cardStepY;
     });
     ctx.restore();
 
-    // Left Column: Animated Visual Device Showcase Card
-    const cardX = 44;
-    const cardY = 90;
-    const cardW = 582;
-    const cardH = 516;
+    // Animated Visual Device Showcase Card (Left in 16:9, Bottom Half in 9:16)
+    const cardX = isPortrait ? 32 : 44;
+    const cardY = isPortrait ? 556 : 90;
+    const cardW = isPortrait ? 656 : 582;
+    const cardH = isPortrait ? 536 : 516;
     const floatY = Math.sin(globalTime * 2) * 3.5;
     const scaleIn = 0.96 + 0.04 * enter;
 
@@ -899,13 +937,14 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
       ctx.fill();
     });
 
-    drawRoundedRect(ctx, cardX + 160, cardY + floatY + 8, 260, 22, 11);
+    const pillW = isPortrait ? 240 : 260;
+    drawRoundedRect(ctx, cardX + cardW / 2 - pillW / 2, cardY + floatY + 8, pillW, 22, 11);
     ctx.fillStyle = `rgba(${surfaceRgb}, 0.9)`;
     ctx.fill();
     ctx.font = '600 11px Cairo, sans-serif';
     ctx.fillStyle = `rgba(${textRgb}, 0.65)`;
     ctx.textAlign = 'center';
-    ctx.fillText(`🔒 ${storeName}`, cardX + 290, cardY + floatY + 23);
+    ctx.fillText(`🔒 ${storeName}`, cardX + cardW / 2, cardY + floatY + 23);
 
     drawMockupVisual(
       ctx,
@@ -938,7 +977,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     // Waiting-for-voiceover pill if TTS clip is still fetching
     if (waitingAudioRef.current && !exporting && !forceExportActive) {
       ctx.save();
-      drawRoundedRect(ctx, W / 2 - 150, H - 130, 300, 34, 17);
+      drawRoundedRect(ctx, W / 2 - 150, H - bottomBarH - 44, 300, 34, 17);
       ctx.fillStyle = `rgba(${bgRgb}, 0.9)`;
       ctx.fill();
       ctx.strokeStyle = cAccent;
@@ -947,34 +986,45 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
       ctx.font = '700 13px Cairo, sans-serif';
       ctx.fillStyle = cAccent;
       ctx.textAlign = 'center';
-      ctx.fillText('جاري تحضير صوت المعلق المصري...', W / 2, H - 109);
+      ctx.fillText('جاري تحضير صوت المعلق المصري...', W / 2, H - bottomBarH - 23);
       ctx.restore();
     }
 
     // Bottom Broadcast Subtitle Bar with Spoken Progress Highlight
     ctx.save();
     ctx.fillStyle = `rgba(${bgRgb}, 0.94)`;
-    ctx.fillRect(0, H - 86, W, 86);
+    ctx.fillRect(0, H - bottomBarH, W, bottomBarH);
     ctx.strokeStyle = `rgba(${accentRgb}, 0.24)`;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(0, H - 86);
-    ctx.lineTo(W, H - 86);
+    ctx.moveTo(0, H - bottomBarH);
+    ctx.lineTo(W, H - bottomBarH);
     ctx.stroke();
 
     const speechRatio = Math.max(0, Math.min(1, localTime / Math.max(1, chDuration - 0.5)));
     ctx.direction = 'rtl';
     ctx.textAlign = 'center';
-    ctx.font = '600 16.5px Cairo, sans-serif';
-    const captionLines = wrapArabicLines(ctx, chapter.narration, 1140).slice(0, 2);
+    ctx.font = isPortrait ? '600 17px Cairo, sans-serif' : '600 16.5px Cairo, sans-serif';
+    const captionLines = wrapArabicLines(
+      ctx,
+      chapter.narration,
+      isPortrait ? W - 64 : 1140
+    ).slice(0, isPortrait ? 3 : 2);
     if (captionLines.length === 1) {
       ctx.fillStyle = speechRatio > 0.12 ? cAccent : cText;
-      ctx.fillText(captionLines[0], W / 2, H - 38);
-    } else if (captionLines.length >= 2) {
+      ctx.fillText(captionLines[0], W / 2, H - (isPortrait ? 78 : 38));
+    } else if (captionLines.length === 2) {
       ctx.fillStyle = speechRatio < 0.55 ? cAccent : cText;
-      ctx.fillText(captionLines[0], W / 2, H - 51);
+      ctx.fillText(captionLines[0], W / 2, H - (isPortrait ? 92 : 51));
       ctx.fillStyle = speechRatio >= 0.45 ? cAccent : `rgba(${textRgb}, 0.85)`;
-      ctx.fillText(captionLines[1], W / 2, H - 23);
+      ctx.fillText(captionLines[1], W / 2, H - (isPortrait ? 60 : 23));
+    } else if (captionLines.length >= 3) {
+      ctx.fillStyle = speechRatio < 0.36 ? cAccent : cText;
+      ctx.fillText(captionLines[0], W / 2, H - 106);
+      ctx.fillStyle = speechRatio >= 0.33 && speechRatio < 0.72 ? cAccent : `rgba(${textRgb}, 0.9)`;
+      ctx.fillText(captionLines[1], W / 2, H - 76);
+      ctx.fillStyle = speechRatio >= 0.68 ? cAccent : `rgba(${textRgb}, 0.85)`;
+      ctx.fillText(captionLines[2], W / 2, H - 46);
     }
     ctx.restore();
 
@@ -983,13 +1033,13 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     const beforeDur = durationsRef.current.slice(0, idx).reduce((a, b) => a + b, 0);
     const progressPct = Math.min(1, (beforeDur + localTime) / Math.max(1, totalDur));
     ctx.fillStyle = `rgba(${textRgb}, 0.14)`;
-    ctx.fillRect(0, H - 5, W, 5);
+    ctx.fillRect(0, H - 6, W, 6);
     const barGrad = ctx.createLinearGradient(0, 0, W, 0);
     barGrad.addColorStop(0, cPrimary);
     barGrad.addColorStop(0.5, cSecondary);
     barGrad.addColorStop(1, cAccent);
     ctx.fillStyle = barGrad;
-    ctx.fillRect(0, H - 5, W * progressPct, 5);
+    ctx.fillRect(0, H - 6, W * progressPct, 6);
   };
 
   useEffect(() => {
@@ -1059,7 +1109,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
     rafId = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, exporting, palette, chapters]);
+  }, [open, exporting, palette, chapters, aspectMode]);
 
   const jumpToGlobalTime = (targetSec: number) => {
     let remaining = Math.max(0, targetSec);
@@ -1086,411 +1136,419 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     }
   };
 
-  const triggerMp4Download = (blob: Blob) => {
-    const safeName =
-      storeName
-        .trim()
-        .replace(/[^\p{L}\p{N}_-]+/gu, '-')
-        .replace(/^-+|-+$/g, '') || 'store-explainer';
+  const getSafeStoreFilePrefix = () =>
+    storeName
+      .trim()
+      .replace(/[^\p{L}\p{N}_-]+/gu, '-')
+      .replace(/^-+|-+$/g, '') || 'store-explainer';
+
+  const triggerFileDownload = (blob: Blob, fileName: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${safeName}-FullHD-1080p.mp4`;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
-  const handleExportVideo = async () => {
+  const encodeFullVideoBlob = async (
+    targetAspect: VideoAspectMode,
+    videoBitrate: number,
+    skipServerMp4Convert = false
+  ): Promise<{ blob: Blob; totalExportSec: number }> => {
     const previewCanvas = canvasRef.current;
     const previewCtx = previewCanvas?.getContext('2d') || null;
-    const safeDurationBackup = [...durationsRef.current];
+    const EXPORT_W = targetAspect === '9:16' ? 1080 : 1920;
+    const EXPORT_H = targetAspect === '9:16' ? 1920 : 1080;
+    const EXPORT_SCALE = 1.5;
+    const EXPORT_FPS = 30;
+    const AUDIO_SAMPLE_RATE = 48_000;
+    const AUDIO_BITRATE = targetAspect === '9:16' ? 192_000 : 256_000;
 
+    // 1. جلب وفك تشفير التعليق الصوتي المصري لكل الفصول بدقة 48kHz
+    const decodedBuffers: (AudioBuffer | null)[] = Array(chapters.length).fill(null);
+    const chapterSecList: number[] = [];
+
+    if (voiceEnabled) {
+      let decodeCtx: AudioContext | null = null;
+      try {
+        decodeCtx = new AudioContext({ sampleRate: AUDIO_SAMPLE_RATE });
+        for (let i = 0; i < chapters.length; i += 1) {
+          setExportProgress(Math.round(((i + 1) / chapters.length) * 22));
+          const clip = await fetchEgyptianTtsClip(i, selectedVoice);
+          if (clip) {
+            try {
+              const decoded = await decodeCtx.decodeAudioData(clip.arrayBuffer.slice(0));
+              decodedBuffers[i] = decoded;
+              chapterSecList.push(Math.max(9.0, decoded.duration + 0.55));
+              continue;
+            } catch {
+              // ignore decode error
+            }
+          }
+          chapterSecList.push(FALLBACK_CHAPTER_SEC);
+        }
+      } catch {
+        chapterSecList.length = 0;
+        for (let i = 0; i < chapters.length; i += 1) chapterSecList.push(FALLBACK_CHAPTER_SEC);
+      } finally {
+        if (decodeCtx) {
+          void decodeCtx.close().catch(() => undefined);
+        }
+      }
+    } else {
+      for (let i = 0; i < chapters.length; i += 1) chapterSecList.push(FALLBACK_CHAPTER_SEC);
+    }
+
+    durationsRef.current = chapterSecList;
+    const totalExportSec = chapterSecList.reduce((a, b) => a + b, 0);
+
+    const resolveChapterAt = (elapsedSec: number) => {
+      let rem = Math.max(0, elapsedSec);
+      for (let i = 0; i < chapterSecList.length; i += 1) {
+        if (rem <= chapterSecList[i] || i === chapterSecList.length - 1) {
+          return {
+            chIdx: i,
+            localTime: Math.min(chapterSecList[i], rem),
+          };
+        }
+        rem -= chapterSecList[i];
+      }
+      return { chIdx: 0, localTime: 0 };
+    };
+
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = EXPORT_W;
+    exportCanvas.height = EXPORT_H;
+    const exportCtx = exportCanvas.getContext('2d', { alpha: false });
+    if (!exportCtx) {
+      throw new Error('تعذر تهيئة شاشة التصدير بدقة Full HD.');
+    }
+    exportCtx.imageSmoothingEnabled = true;
+    exportCtx.imageSmoothingQuality = 'high';
+
+    // 2. فحص دعم WebCodecs لإنتاج ملف MP4 (H.264 + AAC) مباشرة بأعلى جودة
+    let selectedAvcCodec: string | null = null;
+    let audioCodecSupported = false;
+
+    if (
+      typeof VideoEncoder !== 'undefined' &&
+      typeof AudioEncoder !== 'undefined' &&
+      typeof VideoFrame !== 'undefined' &&
+      typeof AudioData !== 'undefined'
+    ) {
+      const avcCandidates = ['avc1.4d002a', 'avc1.64002a', 'avc1.42002a', 'avc1.640028'];
+      for (const codec of avcCandidates) {
+        try {
+          const support = await VideoEncoder.isConfigSupported({
+            codec,
+            width: EXPORT_W,
+            height: EXPORT_H,
+            bitrate: videoBitrate,
+            framerate: EXPORT_FPS,
+          });
+          if (support.supported) {
+            selectedAvcCodec = codec;
+            break;
+          }
+        } catch {
+          // try next profile
+        }
+      }
+
+      try {
+        const audioSupport = await AudioEncoder.isConfigSupported({
+          codec: 'mp4a.40.2',
+          sampleRate: AUDIO_SAMPLE_RATE,
+          numberOfChannels: 2,
+          bitrate: AUDIO_BITRATE,
+        });
+        audioCodecSupported = Boolean(audioSupport.supported);
+      } catch {
+        audioCodecSupported = false;
+      }
+    }
+
+    if (selectedAvcCodec && audioCodecSupported) {
+      try {
+        setExportNote(
+          targetAspect === '9:16'
+            ? 'جاري تجهيز الفيديو الطولي لحالة واتساب (1080×1920 Full HD)...'
+            : 'جاري إنشاء ملف MP4 فائق الجودة (Full HD 1080p · H.264 + AAC)...'
+        );
+
+        const totalAudioSamples = Math.max(1, Math.ceil(totalExportSec * AUDIO_SAMPLE_RATE));
+        const offlineAudio = new OfflineAudioContext(2, totalAudioSamples, AUDIO_SAMPLE_RATE);
+        let audioOffsetSec = 0;
+        for (let i = 0; i < chapters.length; i += 1) {
+          const buf = decodedBuffers[i];
+          if (buf) {
+            const src = offlineAudio.createBufferSource();
+            src.buffer = buf;
+            src.connect(offlineAudio.destination);
+            src.start(audioOffsetSec);
+          }
+          audioOffsetSec += chapterSecList[i];
+        }
+        const mixedAudioBuffer = await offlineAudio.startRendering();
+        setExportProgress(28);
+
+        const muxer = new Muxer({
+          target: new ArrayBufferTarget(),
+          video: {
+            codec: 'avc',
+            width: EXPORT_W,
+            height: EXPORT_H,
+            frameRate: EXPORT_FPS,
+          },
+          audio: {
+            codec: 'aac',
+            numberOfChannels: 2,
+            sampleRate: AUDIO_SAMPLE_RATE,
+          },
+          fastStart: 'in-memory',
+        });
+
+        let encoderFailure: Error | null = null;
+
+        const videoEncoder = new VideoEncoder({
+          output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+          error: (err) => {
+            encoderFailure = err instanceof Error ? err : new Error('VideoEncoder failed');
+          },
+        });
+
+        const audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          error: (err) => {
+            encoderFailure = err instanceof Error ? err : new Error('AudioEncoder failed');
+          },
+        });
+
+        videoEncoder.configure({
+          codec: selectedAvcCodec,
+          width: EXPORT_W,
+          height: EXPORT_H,
+          bitrate: videoBitrate,
+          framerate: EXPORT_FPS,
+        });
+
+        audioEncoder.configure({
+          codec: 'mp4a.40.2',
+          sampleRate: AUDIO_SAMPLE_RATE,
+          numberOfChannels: 2,
+          bitrate: AUDIO_BITRATE,
+        });
+
+        const chLeft = mixedAudioBuffer.getChannelData(0);
+        const chRight =
+          mixedAudioBuffer.numberOfChannels > 1 ? mixedAudioBuffer.getChannelData(1) : chLeft;
+        const audioChunkFrames = 24_000;
+        for (let offset = 0; offset < mixedAudioBuffer.length; offset += audioChunkFrames) {
+          if (encoderFailure) throw encoderFailure;
+          const len = Math.min(audioChunkFrames, mixedAudioBuffer.length - offset);
+          const planar = new Float32Array(len * 2);
+          planar.set(chLeft.subarray(offset, offset + len), 0);
+          planar.set(chRight.subarray(offset, offset + len), len);
+
+          const audioData = new AudioData({
+            format: 'f32-planar',
+            sampleRate: AUDIO_SAMPLE_RATE,
+            numberOfChannels: 2,
+            numberOfFrames: len,
+            timestamp: Math.round((offset / AUDIO_SAMPLE_RATE) * 1_000_000),
+            data: planar,
+          });
+          audioEncoder.encode(audioData);
+          audioData.close();
+          while (audioEncoder.encodeQueueSize > 8) {
+            await new Promise((r) => setTimeout(r, 8));
+          }
+        }
+        setExportProgress(34);
+
+        const totalFrames = Math.ceil(totalExportSec * EXPORT_FPS);
+        const frameDurationUs = Math.round(1_000_000 / EXPORT_FPS);
+        const maxProgress = skipServerMp4Convert ? 82 : 95;
+
+        for (let frameIdx = 0; frameIdx < totalFrames; frameIdx += 1) {
+          if (encoderFailure) throw encoderFailure;
+          const elapsed = frameIdx / EXPORT_FPS;
+          const { chIdx, localTime } = resolveChapterAt(elapsed);
+
+          exportCtx.save();
+          exportCtx.setTransform(EXPORT_SCALE, 0, 0, EXPORT_SCALE, 0, 0);
+          drawScene(exportCtx, chIdx, localTime, elapsed, true, targetAspect);
+          exportCtx.restore();
+
+          if (previewCtx && frameIdx % 6 === 0) {
+            activeIdxRef.current = chIdx;
+            sceneTimeRef.current = localTime;
+            drawScene(previewCtx, chIdx, localTime, elapsed, true, aspectModeRef.current);
+          }
+
+          const frame = new VideoFrame(exportCanvas, {
+            timestamp: Math.round(frameIdx * frameDurationUs),
+            duration: frameDurationUs,
+          });
+          videoEncoder.encode(frame, { keyFrame: frameIdx % (EXPORT_FPS * 2) === 0 });
+          frame.close();
+
+          if (frameIdx % 4 === 0) {
+            setExportProgress(
+              Math.min(maxProgress, 34 + Math.round((frameIdx / totalFrames) * (maxProgress - 34)))
+            );
+            await new Promise((r) => setTimeout(r, 0));
+          }
+          while (videoEncoder.encodeQueueSize > 8) {
+            await new Promise((r) => setTimeout(r, 10));
+          }
+        }
+
+        if (encoderFailure) throw encoderFailure;
+        await Promise.all([videoEncoder.flush(), audioEncoder.flush()]);
+        videoEncoder.close();
+        audioEncoder.close();
+        muxer.finalize();
+
+        return {
+          blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }),
+          totalExportSec,
+        };
+      } catch {
+        // Fallback to MediaRecorder + FFmpeg
+      }
+    }
+
+    // 3. المسار الاحتياطي: MediaRecorder + التحويل عبر FFmpeg
+    if (typeof MediaRecorder === 'undefined' || !exportCanvas.captureStream) {
+      throw new Error('المتصفح الحالي لا يدعم أدوات تصدير الفيديو المطلوبة.');
+    }
+
+    setExportNote('جاري تسجيل الفيديو وتحويله عبر الخادم إلى MP4 بأعلى جودة...');
+    const audioCtx = new AudioContext({ sampleRate: AUDIO_SAMPLE_RATE });
+    const audioDest = audioCtx.createMediaStreamDestination();
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+
+    const canvasStream = exportCanvas.captureStream(EXPORT_FPS);
+    const tracks = [...canvasStream.getVideoTracks()];
+    if (decodedBuffers.some(Boolean)) {
+      tracks.push(...audioDest.stream.getAudioTracks());
+    }
+    const combinedStream = new MediaStream(tracks);
+
+    const nativeMp4Type = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1,mp4a.40.2')
+      ? 'video/mp4;codecs=avc1,mp4a.40.2'
+      : MediaRecorder.isTypeSupported('video/mp4')
+        ? 'video/mp4'
+        : '';
+    const fallbackMime =
+      nativeMp4Type ||
+      (MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+          ? 'video/webm;codecs=vp8,opus'
+          : MediaRecorder.isTypeSupported('video/webm')
+            ? 'video/webm'
+            : '');
+
+    const recorder = fallbackMime
+      ? new MediaRecorder(combinedStream, {
+          mimeType: fallbackMime,
+          videoBitsPerSecond: videoBitrate,
+          audioBitsPerSecond: AUDIO_BITRATE,
+        })
+      : new MediaRecorder(combinedStream);
+
+    const chunks: BlobPart[] = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    const recordedBlob = await new Promise<Blob>((resolve, reject) => {
+      recorder.onerror = () => reject(new Error('تعذر تسجيل مسار الفيديو.'));
+      recorder.onstop = () => {
+        void audioCtx.close().catch(() => undefined);
+        resolve(new Blob(chunks, { type: fallbackMime || 'video/webm' }));
+      };
+
+      let offsetSec = audioCtx.currentTime + 0.15;
+      for (let i = 0; i < chapters.length; i += 1) {
+        const buf = decodedBuffers[i];
+        if (buf) {
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(audioDest);
+          src.start(offsetSec);
+        }
+        offsetSec += chapterSecList[i];
+      }
+
+      recorder.start(250);
+      const startWall = performance.now();
+      const timer = window.setInterval(() => {
+        const elapsed = (performance.now() - startWall) / 1000;
+        const { chIdx, localTime } = resolveChapterAt(elapsed);
+        exportCtx.save();
+        exportCtx.setTransform(EXPORT_SCALE, 0, 0, EXPORT_SCALE, 0, 0);
+        drawScene(exportCtx, chIdx, localTime, elapsed, true, targetAspect);
+        exportCtx.restore();
+
+        if (previewCtx) {
+          activeIdxRef.current = chIdx;
+          sceneTimeRef.current = localTime;
+          drawScene(previewCtx, chIdx, localTime, elapsed, true, aspectModeRef.current);
+        }
+
+        setExportProgress(Math.min(80, 24 + Math.round((elapsed / totalExportSec) * 56)));
+        if (elapsed >= totalExportSec) {
+          window.clearInterval(timer);
+          recorder.stop();
+        }
+      }, 33);
+    });
+
+    if (nativeMp4Type || skipServerMp4Convert) {
+      return { blob: recordedBlob, totalExportSec };
+    }
+
+    setExportNote('جاري تحويل الفيديو على الخادم إلى MP4 بأعلى جودة (1080p H.264)...');
+    setExportProgress(88);
+    const convRes = await fetch('/api/video/convert-mp4', {
+      method: 'POST',
+      headers: { 'Content-Type': recordedBlob.type || 'video/webm' },
+      body: recordedBlob,
+    });
+    if (!convRes.ok) {
+      let errMsg = 'تعذر تحويل الفيديو لصيغة MP4.';
+      try {
+        const data = (await convRes.json()) as { error?: string };
+        if (data.error) errMsg = data.error;
+      } catch {
+        // keep default error
+      }
+      throw new Error(errMsg);
+    }
+
+    return { blob: await convRes.blob(), totalExportSec };
+  };
+
+  const handleExportVideo = async () => {
+    const safeDurationBackup = [...durationsRef.current];
     setExportNote('جاري تجهيز المقاطع الصوتية المصرية تمهيداً لتصدير MP4 بدقة Full HD 1080p...');
     setExporting(true);
     setExportProgress(2);
     setIsPlaying(false);
     stopAudioPlayback();
 
-    const EXPORT_W = 1920;
-    const EXPORT_H = 1080;
-    const EXPORT_SCALE = 1.5;
-    const EXPORT_FPS = 30;
-    const VIDEO_BITRATE = 14_000_000;
-    const AUDIO_SAMPLE_RATE = 48_000;
-    const AUDIO_BITRATE = 256_000;
-
     try {
-      // 1. جلب وفك تشفير التعليق الصوتي المصري لكل الفصول بدقة 48kHz
-      const decodedBuffers: (AudioBuffer | null)[] = Array(chapters.length).fill(null);
-      const chapterSecList: number[] = [];
-
-      if (voiceEnabled) {
-        let decodeCtx: AudioContext | null = null;
-        try {
-          decodeCtx = new AudioContext({ sampleRate: AUDIO_SAMPLE_RATE });
-          for (let i = 0; i < chapters.length; i += 1) {
-            setExportProgress(Math.round(((i + 1) / chapters.length) * 24));
-            const clip = await fetchEgyptianTtsClip(i, selectedVoice);
-            if (clip) {
-              try {
-                const decoded = await decodeCtx.decodeAudioData(clip.arrayBuffer.slice(0));
-                decodedBuffers[i] = decoded;
-                chapterSecList.push(Math.max(9.0, decoded.duration + 0.55));
-                continue;
-              } catch {
-                // ignore decode error
-              }
-            }
-            chapterSecList.push(FALLBACK_CHAPTER_SEC);
-          }
-        } catch {
-          chapterSecList.length = 0;
-          for (let i = 0; i < chapters.length; i += 1) chapterSecList.push(FALLBACK_CHAPTER_SEC);
-        } finally {
-          if (decodeCtx) {
-            void decodeCtx.close().catch(() => undefined);
-          }
-        }
-      } else {
-        for (let i = 0; i < chapters.length; i += 1) chapterSecList.push(FALLBACK_CHAPTER_SEC);
-      }
-
-      durationsRef.current = chapterSecList;
-      const totalExportSec = chapterSecList.reduce((a, b) => a + b, 0);
-
-      const resolveChapterAt = (elapsedSec: number) => {
-        let rem = Math.max(0, elapsedSec);
-        for (let i = 0; i < chapterSecList.length; i += 1) {
-          if (rem <= chapterSecList[i] || i === chapterSecList.length - 1) {
-            return {
-              chIdx: i,
-              localTime: Math.min(chapterSecList[i], rem),
-            };
-          }
-          rem -= chapterSecList[i];
-        }
-        return { chIdx: 0, localTime: 0 };
-      };
-
-      // إعداد لوحة الرسم فائقة الدقة 1920×1080
-      const exportCanvas = document.createElement('canvas');
-      exportCanvas.width = EXPORT_W;
-      exportCanvas.height = EXPORT_H;
-      const exportCtx = exportCanvas.getContext('2d', { alpha: false });
-      if (!exportCtx) {
-        throw new Error('تعذر تهيئة شاشة التصدير بدقة 1080p.');
-      }
-      exportCtx.imageSmoothingEnabled = true;
-      exportCtx.imageSmoothingQuality = 'high';
-
-      // 2. فحص دعم WebCodecs لإنتاج ملف MP4 (H.264 High 1080p + AAC 256kbps) مباشرة بأعلى جودة
-      let selectedAvcCodec: string | null = null;
-      let audioCodecSupported = false;
-
-      if (
-        typeof VideoEncoder !== 'undefined' &&
-        typeof AudioEncoder !== 'undefined' &&
-        typeof VideoFrame !== 'undefined' &&
-        typeof AudioData !== 'undefined'
-      ) {
-        const avcCandidates = ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a', 'avc1.640028'];
-        for (const codec of avcCandidates) {
-          try {
-            const support = await VideoEncoder.isConfigSupported({
-              codec,
-              width: EXPORT_W,
-              height: EXPORT_H,
-              bitrate: VIDEO_BITRATE,
-              framerate: EXPORT_FPS,
-            });
-            if (support.supported) {
-              selectedAvcCodec = codec;
-              break;
-            }
-          } catch {
-            // try next profile
-          }
-        }
-
-        try {
-          const audioSupport = await AudioEncoder.isConfigSupported({
-            codec: 'mp4a.40.2',
-            sampleRate: AUDIO_SAMPLE_RATE,
-            numberOfChannels: 2,
-            bitrate: AUDIO_BITRATE,
-          });
-          audioCodecSupported = Boolean(audioSupport.supported);
-        } catch {
-          audioCodecSupported = false;
-        }
-      }
-
-      if (selectedAvcCodec && audioCodecSupported) {
-        try {
-          setExportNote('جاري إنشاء ملف MP4 فائق الجودة (Full HD 1080p · H.264 + AAC 256kbps)...');
-
-          // دمج كل المقاطع الصوتية في مسار ستيريو واحد متزامن بدقة 48kHz
-          const totalAudioSamples = Math.max(1, Math.ceil(totalExportSec * AUDIO_SAMPLE_RATE));
-          const offlineAudio = new OfflineAudioContext(2, totalAudioSamples, AUDIO_SAMPLE_RATE);
-          let audioOffsetSec = 0;
-          for (let i = 0; i < chapters.length; i += 1) {
-            const buf = decodedBuffers[i];
-            if (buf) {
-              const src = offlineAudio.createBufferSource();
-              src.buffer = buf;
-              src.connect(offlineAudio.destination);
-              src.start(audioOffsetSec);
-            }
-            audioOffsetSec += chapterSecList[i];
-          }
-          const mixedAudioBuffer = await offlineAudio.startRendering();
-          setExportProgress(30);
-
-          const muxer = new Muxer({
-            target: new ArrayBufferTarget(),
-            video: {
-              codec: 'avc',
-              width: EXPORT_W,
-              height: EXPORT_H,
-              frameRate: EXPORT_FPS,
-            },
-            audio: {
-              codec: 'aac',
-              numberOfChannels: 2,
-              sampleRate: AUDIO_SAMPLE_RATE,
-            },
-            fastStart: 'in-memory',
-          });
-
-          let encoderFailure: Error | null = null;
-
-          const videoEncoder = new VideoEncoder({
-            output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
-            error: (err) => {
-              encoderFailure = err instanceof Error ? err : new Error('VideoEncoder failed');
-            },
-          });
-
-          const audioEncoder = new AudioEncoder({
-            output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
-            error: (err) => {
-              encoderFailure = err instanceof Error ? err : new Error('AudioEncoder failed');
-            },
-          });
-
-          videoEncoder.configure({
-            codec: selectedAvcCodec,
-            width: EXPORT_W,
-            height: EXPORT_H,
-            bitrate: VIDEO_BITRATE,
-            framerate: EXPORT_FPS,
-          });
-
-          audioEncoder.configure({
-            codec: 'mp4a.40.2',
-            sampleRate: AUDIO_SAMPLE_RATE,
-            numberOfChannels: 2,
-            bitrate: AUDIO_BITRATE,
-          });
-
-          // تشفير المسار الصوتي AAC بجودة 256kbps
-          const chLeft = mixedAudioBuffer.getChannelData(0);
-          const chRight =
-            mixedAudioBuffer.numberOfChannels > 1 ? mixedAudioBuffer.getChannelData(1) : chLeft;
-          const audioChunkFrames = 24_000;
-          for (let offset = 0; offset < mixedAudioBuffer.length; offset += audioChunkFrames) {
-            if (encoderFailure) throw encoderFailure;
-            const len = Math.min(audioChunkFrames, mixedAudioBuffer.length - offset);
-            const planar = new Float32Array(len * 2);
-            planar.set(chLeft.subarray(offset, offset + len), 0);
-            planar.set(chRight.subarray(offset, offset + len), len);
-
-            const audioData = new AudioData({
-              format: 'f32-planar',
-              sampleRate: AUDIO_SAMPLE_RATE,
-              numberOfChannels: 2,
-              numberOfFrames: len,
-              timestamp: Math.round((offset / AUDIO_SAMPLE_RATE) * 1_000_000),
-              data: planar,
-            });
-            audioEncoder.encode(audioData);
-            audioData.close();
-            while (audioEncoder.encodeQueueSize > 8) {
-              await new Promise((r) => setTimeout(r, 8));
-            }
-          }
-          setExportProgress(36);
-
-          // رسم وتشفير كل إطارات الفيديو بدقة 1920×1080 (Full HD)
-          const totalFrames = Math.ceil(totalExportSec * EXPORT_FPS);
-          const frameDurationUs = Math.round(1_000_000 / EXPORT_FPS);
-
-          for (let frameIdx = 0; frameIdx < totalFrames; frameIdx += 1) {
-            if (encoderFailure) throw encoderFailure;
-            const elapsed = frameIdx / EXPORT_FPS;
-            const { chIdx, localTime } = resolveChapterAt(elapsed);
-
-            exportCtx.save();
-            exportCtx.setTransform(EXPORT_SCALE, 0, 0, EXPORT_SCALE, 0, 0);
-            drawScene(exportCtx, chIdx, localTime, elapsed, true);
-            exportCtx.restore();
-
-            if (previewCtx && frameIdx % 6 === 0) {
-              activeIdxRef.current = chIdx;
-              sceneTimeRef.current = localTime;
-              drawScene(previewCtx, chIdx, localTime, elapsed, true);
-            }
-
-            const frame = new VideoFrame(exportCanvas, {
-              timestamp: Math.round(frameIdx * frameDurationUs),
-              duration: frameDurationUs,
-            });
-            videoEncoder.encode(frame, { keyFrame: frameIdx % (EXPORT_FPS * 2) === 0 });
-            frame.close();
-
-            if (frameIdx % 4 === 0) {
-              setExportProgress(Math.min(96, 36 + Math.round((frameIdx / totalFrames) * 60)));
-              await new Promise((r) => setTimeout(r, 0));
-            }
-            while (videoEncoder.encodeQueueSize > 8) {
-              await new Promise((r) => setTimeout(r, 10));
-            }
-          }
-
-          if (encoderFailure) throw encoderFailure;
-          setExportNote('جاري دمج وحفظ ملف MP4 النهائي...');
-          await Promise.all([videoEncoder.flush(), audioEncoder.flush()]);
-          videoEncoder.close();
-          audioEncoder.close();
-          muxer.finalize();
-
-          const mp4Blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
-          triggerMp4Download(mp4Blob);
-          setExportProgress(100);
-          setExportNote('تم تحميل الفيديو بصيغة MP4 بأعلى جودة (Full HD 1080p) مع الصوت المصري!');
-          setExporting(false);
-          setIsPlaying(true);
-          return;
-        } catch {
-          // في حال تعذر التشفير المباشر، انتقل تلقائياً لمسار التحويل عبر الخادم FFmpeg
-        }
-      }
-
-      // 3. الخطة الاحتياطية: تسجيل 1080p ثم التحويل عبر الخادم FFmpeg (libx264 CRF 16 + AAC 256k) إلى MP4
-      if (typeof MediaRecorder === 'undefined' || !exportCanvas.captureStream) {
-        throw new Error('المتصفح الحالي لا يدعم أدوات تصدير الفيديو المطلوبة.');
-      }
-
-      setExportNote('جاري تسجيل الفيديو بدقة Full HD 1080p وتحويله إلى MP4 بأعلى جودة...');
-      const audioCtx = new AudioContext({ sampleRate: AUDIO_SAMPLE_RATE });
-      const audioDest = audioCtx.createMediaStreamDestination();
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
-      }
-
-      const canvasStream = exportCanvas.captureStream(EXPORT_FPS);
-      const tracks = [...canvasStream.getVideoTracks()];
-      if (decodedBuffers.some(Boolean)) {
-        tracks.push(...audioDest.stream.getAudioTracks());
-      }
-      const combinedStream = new MediaStream(tracks);
-
-      const nativeMp4Type = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1,mp4a.40.2')
-        ? 'video/mp4;codecs=avc1,mp4a.40.2'
-        : MediaRecorder.isTypeSupported('video/mp4')
-          ? 'video/mp4'
-          : '';
-      const fallbackMime =
-        nativeMp4Type ||
-        (MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-          ? 'video/webm;codecs=vp9,opus'
-          : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
-            ? 'video/webm;codecs=vp8,opus'
-            : MediaRecorder.isTypeSupported('video/webm')
-              ? 'video/webm'
-              : '');
-
-      const recorder = fallbackMime
-        ? new MediaRecorder(combinedStream, {
-            mimeType: fallbackMime,
-            videoBitsPerSecond: VIDEO_BITRATE,
-            audioBitsPerSecond: AUDIO_BITRATE,
-          })
-        : new MediaRecorder(combinedStream);
-
-      const chunks: BlobPart[] = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-
-      const recordedBlob = await new Promise<Blob>((resolve, reject) => {
-        recorder.onerror = () => reject(new Error('تعذر تسجيل مسار الفيديو.'));
-        recorder.onstop = () => {
-          void audioCtx.close().catch(() => undefined);
-          resolve(new Blob(chunks, { type: fallbackMime || 'video/webm' }));
-        };
-
-        let offsetSec = audioCtx.currentTime + 0.15;
-        for (let i = 0; i < chapters.length; i += 1) {
-          const buf = decodedBuffers[i];
-          if (buf) {
-            const src = audioCtx.createBufferSource();
-            src.buffer = buf;
-            src.connect(audioDest);
-            src.start(offsetSec);
-          }
-          offsetSec += chapterSecList[i];
-        }
-
-        recorder.start(250);
-        const startWall = performance.now();
-        const timer = window.setInterval(() => {
-          const elapsed = (performance.now() - startWall) / 1000;
-          const { chIdx, localTime } = resolveChapterAt(elapsed);
-          exportCtx.save();
-          exportCtx.setTransform(EXPORT_SCALE, 0, 0, EXPORT_SCALE, 0, 0);
-          drawScene(exportCtx, chIdx, localTime, elapsed, true);
-          exportCtx.restore();
-
-          if (previewCtx) {
-            activeIdxRef.current = chIdx;
-            sceneTimeRef.current = localTime;
-            drawScene(previewCtx, chIdx, localTime, elapsed, true);
-          }
-
-          setExportProgress(Math.min(84, 25 + Math.round((elapsed / totalExportSec) * 59)));
-          if (elapsed >= totalExportSec) {
-            window.clearInterval(timer);
-            recorder.stop();
-          }
-        }, 33);
-      });
-
-      let finalMp4Blob = recordedBlob;
-      if (!nativeMp4Type) {
-        setExportNote('جاري معالجة وتحويل الفيديو على الخادم إلى MP4 بأعلى جودة (1080p H.264)...');
-        setExportProgress(90);
-        const convRes = await fetch('/api/video/convert-mp4', {
-          method: 'POST',
-          headers: { 'Content-Type': recordedBlob.type || 'video/webm' },
-          body: recordedBlob,
-        });
-        if (!convRes.ok) {
-          let errMsg = 'تعذر تحويل الفيديو لصيغة MP4.';
-          try {
-            const data = (await convRes.json()) as { error?: string };
-            if (data.error) errMsg = data.error;
-          } catch {
-            // keep default error
-          }
-          throw new Error(errMsg);
-        }
-        finalMp4Blob = await convRes.blob();
-      }
-
-      triggerMp4Download(finalMp4Blob);
+      const { blob } = await encodeFullVideoBlob(aspectMode, 14_000_000, false);
+      const label = aspectMode === '9:16' ? 'Portrait-1080x1920' : 'FullHD-1080p';
+      triggerFileDownload(blob, `${getSafeStoreFilePrefix()}-${label}.mp4`);
       setExportProgress(100);
       setExportNote('تم تحميل الفيديو بصيغة MP4 بأعلى جودة (Full HD 1080p) مع الصوت المصري!');
       setIsPlaying(true);
@@ -1501,6 +1559,102 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
       durationsRef.current = safeDurationBackup;
       setExporting(false);
     }
+  };
+
+  const handlePrepareWhatsAppStatus = async () => {
+    const safeDurationBackup = [...durationsRef.current];
+    setAspectMode('9:16');
+    aspectModeRef.current = '9:16';
+    setWhatsappParts([]);
+    setExportNote('جاري تجهيز الفيديو بمقاس حالة واتساب (9:16) وتقسيمه لأجزاء 30 ثانية متوافقة 100%...');
+    setExporting(true);
+    setExportProgress(2);
+    setIsPlaying(false);
+    stopAudioPlayback();
+
+    try {
+      const { blob, totalExportSec } = await encodeFullVideoBlob('9:16', 3_000_000, true);
+      setExportNote('جاري ضغط وتقسيم الفيديو إلى مقاطع MP4 (30 ثانية لكل حالة واتساب)...');
+      setExportProgress(86);
+
+      const waRes = await fetch('/api/video/whatsapp-status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': blob.type || 'video/mp4',
+          'x-video-duration': String(Math.round(totalExportSec)),
+        },
+        body: blob,
+      });
+
+      const data = (await waRes.json()) as {
+        parts?: WhatsAppStatusPart[];
+        error?: string;
+      };
+      if (!waRes.ok || !data.parts || data.parts.length === 0) {
+        throw new Error(data.error || 'تعذر تجهيز مقاطع حالة واتساب.');
+      }
+
+      setWhatsappParts(data.parts);
+      setExportProgress(100);
+      setExportNote(
+        `تم تجهيز ${data.parts.length} أجزاء MP4 متتالية (30 ثانية لكل جزء · حجم خفيف وجودة عالية) لنشرها مباشرة على حالة واتساب!`
+      );
+      setIsPlaying(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تعذر تجهيز مقاطع حالة واتساب.';
+      setExportNote(msg);
+    } finally {
+      durationsRef.current = safeDurationBackup;
+      setExporting(false);
+    }
+  };
+
+  const handleShareOrDownloadPart = async (part: WhatsAppStatusPart) => {
+    setSharingPartIdx(part.index);
+    try {
+      const res = await fetch(part.url);
+      if (!res.ok) throw new Error('انتهت صلاحية المقطع، أعد التجهيز من فضلك.');
+      const blob = await res.blob();
+      const fileName = `${getSafeStoreFilePrefix()}-whatsapp-part-${part.index}.mp4`;
+      const file = new File([blob], fileName, { type: 'video/mp4' });
+
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          files: [file],
+          title: `${storeName} - ${part.title} (${part.timeRange})`,
+          text: `${part.title} من شرح ${storeName}`,
+        });
+        return;
+      }
+
+      triggerFileDownload(blob, fileName);
+      setExportNote(
+        `تم تحميل ${part.title} (${part.timeRange}) — افتح واتساب على موبايلك أو واتساب ويب واختر "حالتي" لنشر المقطع بالترتيب.`
+      );
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        setExportNote((err as Error)?.message || 'تعذر مشاركة أو تحميل الجزء.');
+      }
+    } finally {
+      setSharingPartIdx(null);
+    }
+  };
+
+  const handleDownloadAllWhatsAppParts = async () => {
+    for (let i = 0; i < whatsappParts.length; i += 1) {
+      const part = whatsappParts[i];
+      const res = await fetch(part.url);
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      triggerFileDownload(blob, `${getSafeStoreFilePrefix()}-whatsapp-part-${part.index}.mp4`);
+      await new Promise((r) => setTimeout(r, 450));
+    }
+    setExportNote('تم تحميل جميع أجزاء حالة واتساب بالترتيب! انشرها من الجزء 1 إلى الأخير في حالتك.');
   };
 
   if (!open) return null;
@@ -1528,12 +1682,41 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
                 شرح {storeName} الكامل (دقيقتان) · من تسجيل الدخول للشجرة
               </h2>
               <p className="text-[11px] text-brand-secondary">
-                12 فصلاً بدقة Full HD 1080p · تعليق صوتي مصري · تحميل بصيغة MP4 بأعلى جودة
+                12 فصلاً بدقة Full HD 1080p · يدعم 16:9 العادي ومقاس 9:16 الجاهز لحالة واتساب
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center overflow-hidden rounded-xl border border-brand-accent/30 bg-brand-surface p-0.5">
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => setAspectMode('16:9')}
+                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
+                  aspectMode === '16:9'
+                    ? 'bg-brand-accent text-brand-bg'
+                    : 'text-brand-text/80 hover:text-brand-text'
+                }`}
+              >
+                <Monitor className="h-3.5 w-3.5" />
+                <span>16:9 عادي</span>
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => setAspectMode('9:16')}
+                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
+                  aspectMode === '9:16'
+                    ? 'bg-emerald-500 text-white'
+                    : 'text-brand-text/80 hover:text-brand-text'
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                <span>9:16 حالة واتس</span>
+              </button>
+            </div>
+
             <div className="flex items-center gap-1.5 rounded-xl border border-brand-accent/30 bg-brand-surface px-2.5 py-1">
               <Mic className="h-3.5 w-3.5 text-brand-accent" />
               <select
@@ -1599,8 +1782,22 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
               <Download className="h-4 w-4" />
               <span>
                 {exporting
-                  ? `جاري تصدير MP4 (1080p)... ${exportProgress}%`
-                  : 'تحميل MP4 (أعلى جودة 1080p)'}
+                  ? `جاري التصدير... ${exportProgress}%`
+                  : 'تحميل MP4 (1080p)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={handlePrepareWhatsAppStatus}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-400/70 bg-emerald-600 px-3 text-xs font-bold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>
+                {exporting
+                  ? `تجهيز واتساب... ${exportProgress}%`
+                  : 'تجهيز لحالة واتساب'}
               </span>
             </button>
 
@@ -1628,16 +1825,86 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
             </p>
           )}
 
+          {whatsappParts.length > 0 && (
+            <div className="mb-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/35 p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                  <div>
+                    <h3 className="text-sm font-bold text-white">
+                      مقاطع حالة واتساب جاهزة للنشر ({whatsappParts.length} أجزاء × 30 ثانية)
+                    </h3>
+                    <p className="text-[11px] text-emerald-200/80">
+                      مقاس طولي 9:16 (1080×1920) بصيغة MP4 متوافقة 100% مع حالات واتساب بدون قص أو فقدان جودة
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadAllWhatsAppParts}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold text-white hover:bg-emerald-400"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>تحميل كل الأجزاء بالترتيب</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                {whatsappParts.map((part) => (
+                  <div
+                    key={part.fileName}
+                    className="flex flex-col justify-between gap-2 rounded-xl border border-emerald-400/25 bg-brand-bg/80 p-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-emerald-300">{part.title}</span>
+                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 tabular-nums">
+                        {part.timeRange}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-brand-secondary">
+                      MP4 · {(part.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <a
+                        href={part.url}
+                        download={`${getSafeStoreFilePrefix()}-whatsapp-part-${part.index}.mp4`}
+                        className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 text-[11px] font-bold text-brand-text hover:border-emerald-400"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>تحميل</span>
+                      </a>
+                      <button
+                        type="button"
+                        disabled={sharingPartIdx === part.index}
+                        onClick={() => void handleShareOrDownloadPart(part)}
+                        className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2 text-[11px] font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                        <span>{sharingPartIdx === part.index ? 'جاري...' : 'نشر واتس'}</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="relative overflow-hidden rounded-2xl border border-brand-accent/25 bg-brand-bg shadow-2xl">
-            <canvas
-              ref={canvasRef}
-              width={1280}
-              height={720}
-              onClick={() => {
-                if (!exporting) setIsPlaying((prev) => !prev);
-              }}
-              className="aspect-video w-full cursor-pointer"
-            />
+            <div className="flex items-center justify-center bg-black/25">
+              <canvas
+                ref={canvasRef}
+                width={aspectMode === '9:16' ? 720 : 1280}
+                height={aspectMode === '9:16' ? 1280 : 720}
+                onClick={() => {
+                  if (!exporting) setIsPlaying((prev) => !prev);
+                }}
+                className={
+                  aspectMode === '9:16'
+                    ? 'mx-auto aspect-[9/16] max-h-[54vh] w-auto cursor-pointer'
+                    : 'aspect-video w-full cursor-pointer'
+                }
+              />
+            </div>
 
             {/* شريط التحكم في المشغل */}
             <div className="flex flex-wrap items-center gap-2.5 border-t border-brand-accent/15 bg-brand-bg/95 px-4 py-2.5">
