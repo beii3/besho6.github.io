@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Bike,
   ChevronDown,
+  Download,
   Eye,
+  EyeOff,
   Headphones,
   Heart,
   Inbox,
@@ -41,6 +43,10 @@ interface NavbarProps {
   activePalette?: ThemePalette;
   onOpenPaletteModal?: () => void;
   onOpenExplainerVideo?: () => void;
+  onDownloadExplainerVideo?: () => void;
+  canToggleCustomerPreview?: boolean;
+  previewAsCustomer?: boolean;
+  onTogglePreviewAsCustomer?: () => void;
   onNavigateView: (view: AppView) => void;
   onSelectCategory: (category: ProductCategory) => void;
   onOpenCart: () => void;
@@ -72,6 +78,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   activePalette,
   onOpenPaletteModal,
   onOpenExplainerVideo,
+  onDownloadExplainerVideo,
+  canToggleCustomerPreview = false,
+  previewAsCustomer = false,
+  onTogglePreviewAsCustomer,
   onNavigateView,
   onSelectCategory,
   onOpenCart,
@@ -198,7 +208,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {isAdmin && (onOpenPaletteModal || onOpenCustomizer) && (
+          {isAdmin &&
+            (onOpenPaletteModal ||
+              onOpenCustomizer ||
+              onDownloadExplainerVideo ||
+              (canToggleCustomerPreview && onTogglePreviewAsCustomer)) && (
             <>
               <div className="my-1.5 h-px bg-brand-accent/15" />
               <p className="px-2.5 py-1 text-[11px] font-bold text-brand-accent">
@@ -253,6 +267,69 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </span>
                 </button>
               )}
+
+              {onDownloadExplainerVideo && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSettingsMenuOpen(false);
+                    onDownloadExplainerVideo();
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl px-2.5 py-2.5 text-right text-xs font-medium text-slate-100 transition-colors hover:bg-brand-surface/80"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Download className="h-4 w-4 text-brand-accent" />
+                    <span>تحميل فيديو الشرح (MP4)</span>
+                  </span>
+                  <span className="rounded-lg border border-brand-accent/30 bg-brand-bg/60 px-2 py-0.5 text-[10px] font-bold text-brand-accent">
+                    1080p
+                  </span>
+                </button>
+              )}
+
+              {canToggleCustomerPreview && onTogglePreviewAsCustomer && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSettingsMenuOpen(false);
+                    onTogglePreviewAsCustomer();
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl px-2.5 py-2.5 text-right text-xs font-medium text-slate-100 transition-colors hover:bg-brand-surface/80"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Eye className="h-4 w-4 text-brand-accent" />
+                    <span>معاينة الموقع كعميل عادي</span>
+                  </span>
+                  <span className="rounded-lg border border-brand-accent/30 bg-brand-bg/60 px-2 py-0.5 text-[10px] font-bold text-brand-accent">
+                    تبديل
+                  </span>
+                </button>
+              )}
+            </>
+          )}
+
+          {!isAdmin && canToggleCustomerPreview && previewAsCustomer && onTogglePreviewAsCustomer && (
+            <>
+              <div className="my-1.5 h-px bg-brand-accent/15" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setSettingsMenuOpen(false);
+                  onTogglePreviewAsCustomer();
+                }}
+                className="flex w-full items-center justify-between rounded-xl px-2.5 py-2.5 text-right text-xs font-bold text-brand-accent transition-colors hover:bg-brand-surface/80"
+              >
+                <span className="flex items-center gap-2.5">
+                  <EyeOff className="h-4 w-4" />
+                  <span>العودة لوضع المالك</span>
+                </span>
+                <span className="rounded-lg bg-brand-accent px-2 py-0.5 text-[10px] font-bold text-brand-bg">
+                  مفعّل
+                </span>
+              </button>
             </>
           )}
 

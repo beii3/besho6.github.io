@@ -1,19 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   Film,
   Loader2,
-  MessageCircle,
   Mic,
-  Monitor,
   Pause,
   Play,
   RotateCcw,
-  Share2,
-  Smartphone,
   Volume2,
   VolumeX,
   X,
@@ -31,22 +26,15 @@ interface SiteExplainerVideoModalProps {
   storeName: string;
   categories: [CategoryMeta, CategoryMeta, CategoryMeta];
   palette?: ThemePalette;
+  isOwner?: boolean;
+  autoDownload?: boolean;
+  onAutoDownloadHandled?: () => void;
   onClose: () => void;
 }
 
-type EgyptianVoiceId = 'Charon' | 'Puck' | 'Kore';
+type EgyptianVoiceId = 'Charon';
 
-interface VoiceOption {
-  id: EgyptianVoiceId;
-  label: string;
-  hint: string;
-}
-
-const EGYPTIAN_VOICES: VoiceOption[] = [
-  { id: 'Charon', label: 'معلق مصري فخم', hint: 'صوت رجالي رزين وواضح' },
-  { id: 'Puck', label: 'معلق مصري حماسي', hint: 'صوت شبابي سريع الإيقاع' },
-  { id: 'Kore', label: 'معلقة مصرية', hint: 'صوت دافئ واحترافي' },
-];
+const EGYPTIAN_MALE_VOICE: EgyptianVoiceId = 'Charon';
 
 type VisualType =
   | 'auth_gate'
@@ -78,19 +66,89 @@ interface CachedAudioClip {
   durationSec: number;
 }
 
-type VideoAspectMode = '16:9' | '9:16';
-
-interface WhatsAppStatusPart {
-  index: number;
-  fileName: string;
-  title: string;
-  timeRange: string;
-  sizeBytes: number;
-  url: string;
-}
+type VideoAspectMode = '16:9';
+type VideoQualityMode = 'compact';
 
 // 12 chapters × 10 seconds = 120 seconds (2:00 full walkthrough)
 const FALLBACK_CHAPTER_SEC = 10.0;
+
+// WebAudio studio ambient soundtrack + transition chimes for both live preview and MP4 export
+function scheduleStudioMusicBed(
+  ctx: BaseAudioContext,
+  destination: AudioNode,
+  startTime: number,
+  totalSec: number,
+  chapterSecList: number[],
+  masterGainValue: number
+): void {
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(masterGainValue, startTime);
+  masterGain.connect(destination);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(1150, startTime);
+  filter.connect(masterGain);
+
+  // Warm ambient progression (Cmaj9 -> Am9 -> Fmaj7 -> G6)
+  const chords = [
+    [261.63, 329.63, 392.0, 493.88],
+    [220.0, 261.63, 329.63, 493.88],
+    [174.61, 220.0, 261.63, 329.63],
+    [196.0, 246.94, 293.66, 329.63],
+  ];
+
+  const chordDur = 4.0;
+  let chordIdx = 0;
+  for (let t = 0; t < totalSec; t += chordDur) {
+    const dur = Math.min(chordDur, totalSec - t);
+    if (dur < 0.25) break;
+    const notes = chords[chordIdx % chords.length];
+    const absStart = startTime + t;
+    const absEnd = absStart + dur;
+
+    for (let n = 0; n < notes.length; n += 1) {
+      const osc = ctx.createOscillator();
+      const noteGain = ctx.createGain();
+      osc.type = n === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(notes[n], absStart);
+
+      const peak = n === 0 ? 0.18 : 0.11;
+      const attack = Math.min(0.65, dur * 0.25);
+      const release = Math.min(0.75, dur * 0.3);
+      noteGain.gain.setValueAtTime(0.0001, absStart);
+      noteGain.gain.linearRampToValueAtTime(peak, absStart + attack);
+      noteGain.gain.setValueAtTime(peak, Math.max(absStart + attack, absEnd - release));
+      noteGain.gain.linearRampToValueAtTime(0.0001, absEnd);
+
+      osc.connect(noteGain);
+      noteGain.connect(filter);
+      osc.start(absStart);
+      osc.stop(absEnd + 0.05);
+    }
+    chordIdx += 1;
+  }
+
+  // Subtle crystalline chime on chapter transitions
+  let chCursor = 0;
+  for (let c = 0; c < chapterSecList.length; c += 1) {
+    const absChime = startTime + chCursor;
+    if (absChime < startTime + totalSec - 0.3) {
+      const chimeOsc = ctx.createOscillator();
+      const chimeGain = ctx.createGain();
+      chimeOsc.type = 'sine';
+      chimeOsc.frequency.setValueAtTime(c % 2 === 0 ? 880 : 1046.5, absChime);
+      chimeGain.gain.setValueAtTime(0.0001, absChime);
+      chimeGain.gain.linearRampToValueAtTime(0.14, absChime + 0.03);
+      chimeGain.gain.exponentialRampToValueAtTime(0.0001, absChime + 0.55);
+      chimeOsc.connect(chimeGain);
+      chimeGain.connect(masterGain);
+      chimeOsc.start(absChime);
+      chimeOsc.stop(absChime + 0.6);
+    }
+    chCursor += chapterSecList[c] || FALLBACK_CHAPTER_SEC;
+  }
+}
 
 function easeOutCubic(t: number): number {
   const c = Math.max(0, Math.min(1, t));
@@ -193,6 +251,9 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   storeName,
   categories,
   palette = DEFAULT_THEME_PALETTE,
+  isOwner = false,
+  autoDownload = false,
+  onAutoDownloadHandled,
   onClose,
 }) => {
   const chapters: VideoChapter[] = useMemo(
@@ -388,7 +449,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   const [activeIdx, setActiveIdx] = useState(0);
   const [sceneTime, setSceneTime] = useState(0);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [selectedVoice, setSelectedVoice] = useState<EgyptianVoiceId>('Charon');
+  const [selectedVoice] = useState<EgyptianVoiceId>(EGYPTIAN_MALE_VOICE);
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [chapterDurations, setChapterDurations] = useState<number[]>(() =>
@@ -397,20 +458,19 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportNote, setExportNote] = useState<string | null>(null);
-  const [aspectMode, setAspectMode] = useState<VideoAspectMode>('16:9');
-  const [whatsappParts, setWhatsappParts] = useState<WhatsAppStatusPart[]>([]);
-  const [sharingPartIdx, setSharingPartIdx] = useState<number | null>(null);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
   const isPlayingRef = useRef(true);
   const activeIdxRef = useRef(0);
   const sceneTimeRef = useRef(0);
   const durationsRef = useRef<number[]>(Array(12).fill(FALLBACK_CHAPTER_SEC));
   const voiceEnabledRef = useRef(true);
-  const selectedVoiceRef = useRef<EgyptianVoiceId>('Charon');
-  const aspectModeRef = useRef<VideoAspectMode>('16:9');
+  const selectedVoiceRef = useRef<EgyptianVoiceId>(EGYPTIAN_MALE_VOICE);
   const currentPlayingKeyRef = useRef<string | null>(null);
   const waitingAudioRef = useRef(false);
   const postAudioHoldRef = useRef(0);
+  const ttsQuotaBlockedRef = useRef(false);
+  const liveBedCtxRef = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -419,14 +479,6 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   useEffect(() => {
     voiceEnabledRef.current = voiceEnabled;
   }, [voiceEnabled]);
-
-  useEffect(() => {
-    selectedVoiceRef.current = selectedVoice;
-  }, [selectedVoice]);
-
-  useEffect(() => {
-    aspectModeRef.current = aspectMode;
-  }, [aspectMode]);
 
   useEffect(() => {
     durationsRef.current = chapterDurations;
@@ -455,6 +507,20 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     []
   );
 
+  const stopLiveSpeechAndBed = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore speech synthesis errors
+      }
+    }
+    if (liveBedCtxRef.current) {
+      void liveBedCtxRef.current.close().catch(() => undefined);
+      liveBedCtxRef.current = null;
+    }
+  };
+
   const stopAudioPlayback = () => {
     const audio = audioRef.current;
     if (audio) {
@@ -462,9 +528,72 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
       audio.pause();
       audio.currentTime = 0;
     }
+    stopLiveSpeechAndBed();
     currentPlayingKeyRef.current = null;
     waitingAudioRef.current = false;
     postAudioHoldRef.current = 0;
+  };
+
+  const ensureUnlockedAudio = () => {
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+    }
+    try {
+      if (!liveBedCtxRef.current || liveBedCtxRef.current.state === 'closed') {
+        const ctx = new AudioContext();
+        liveBedCtxRef.current = ctx;
+        scheduleStudioMusicBed(ctx, ctx.destination, ctx.currentTime, 130, [10], 0.045);
+      }
+      if (liveBedCtxRef.current.state === 'suspended') {
+        void liveBedCtxRef.current.resume().catch(() => undefined);
+      }
+    } catch {
+      // ignore AudioContext restriction until click
+    }
+  };
+
+  const playLiveStudioChimeAndBed = () => {
+    ensureUnlockedAudio();
+  };
+
+  const speakArabicFallback = (chapterIdx: number) => {
+    const ch = chapters[chapterIdx];
+    if (!ch || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const voices = window.speechSynthesis.getVoices();
+      const arabicVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ar'));
+      if (arabicVoices.length === 0) {
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(ch.narration);
+      const isFemaleName = (name: string) =>
+        /(hoda|salma|laila|zariyah|amina|mariam|female|woman|rana|fatima)/i.test(name);
+      const isMaleName = (name: string) =>
+        /(shakir|maged|tarik|naayf|hamed|male|man|hassan|omar|khaled|karim)/i.test(name);
+
+      const maleEgyptianVoice =
+        arabicVoices.find((v) => v.lang.toLowerCase().startsWith('ar-eg') && isMaleName(v.name)) ||
+        arabicVoices.find((v) => isMaleName(v.name)) ||
+        arabicVoices.find((v) => v.lang.toLowerCase().startsWith('ar-eg') && !isFemaleName(v.name)) ||
+        arabicVoices.find((v) => !isFemaleName(v.name)) ||
+        arabicVoices[0];
+
+      if (maleEgyptianVoice) utter.voice = maleEgyptianVoice;
+      utter.lang = maleEgyptianVoice?.lang || 'ar-EG';
+      // نبرة رجالية هادئة ورزينة وواضحة
+      utter.rate = 0.96;
+      utter.pitch = maleEgyptianVoice && isFemaleName(maleEgyptianVoice.name) ? 0.72 : 0.86;
+      utter.onend = () => {
+        if (!open || !isPlayingRef.current || exporting || activeIdxRef.current !== chapterIdx) {
+          return;
+        }
+        postAudioHoldRef.current = 0.45;
+      };
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore speech synthesis error
+    }
   };
 
   const fetchEgyptianTtsClip = async (
@@ -476,6 +605,10 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     const key = `${voice}:${ch.id}:${ch.narration}`;
     const existing = audioCacheRef.current.get(key);
     if (existing) return existing;
+
+    if (ttsQuotaBlockedRef.current) {
+      return null;
+    }
 
     const inflight = inFlightTtsRef.current.get(key);
     if (inflight) return inflight;
@@ -491,9 +624,16 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
           audioBase64?: string;
           mimeType?: string;
           error?: string;
+          code?: string;
         };
         if (!res.ok || !data.audioBase64) {
-          setAudioError(data.error || 'تعذر تحميل الصوت المصري.');
+          if (res.status === 429 || res.status === 503 || data.code === 'TTS_QUOTA_EXCEEDED') {
+            ttsQuotaBlockedRef.current = true;
+          }
+          setAudioError(
+            data.error ||
+              'تم استهلاك الحد المجاني لصوت الذكاء الاصطناعي — تم تفعيل الصوت العربي المحلي والموسيقى تلقائياً.'
+          );
           return null;
         }
 
@@ -539,7 +679,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
         setAudioError(null);
         return clip;
       } catch {
-        setAudioError('تعذر الاتصال بخدمة التعليق الصوتي المصري.');
+        setAudioError('تعذر الاتصال بصوت الذكاء الاصطناعي — تم تفعيل الصوت المحلي والموسيقى.');
         return null;
       } finally {
         inFlightTtsRef.current.delete(key);
@@ -584,15 +724,11 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     setAudioLoading(false);
     waitingAudioRef.current = false;
 
-    if (chapterIdx + 1 < chapters.length) {
+    if (clip && !ttsQuotaBlockedRef.current && chapterIdx + 1 < chapters.length) {
       void fetchEgyptianTtsClip(chapterIdx + 1, voice);
-    }
-    if (chapterIdx + 2 < chapters.length) {
-      void fetchEgyptianTtsClip(chapterIdx + 2, voice);
     }
 
     if (
-      !clip ||
       !open ||
       !voiceEnabledRef.current ||
       !isPlayingRef.current ||
@@ -600,6 +736,14 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
       selectedVoiceRef.current !== voice ||
       exporting
     ) {
+      return;
+    }
+
+    playLiveStudioChimeAndBed();
+
+    if (!clip) {
+      currentPlayingKeyRef.current = `${requestKey}:fallback`;
+      speakArabicFallback(chapterIdx);
       return;
     }
 
@@ -628,8 +772,9 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
     try {
       await audio.play();
+      setAutoplayBlocked(false);
     } catch {
-      // Browser autoplay restriction: visual timeline continues smoothly
+      setAutoplayBlocked(true);
     }
   };
 
@@ -657,7 +802,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     isPlayingRef.current = true;
     setExportNote(null);
     setAudioError(null);
-    setWhatsappParts([]);
+    setAutoplayBlocked(false);
     return () => {
       stopAudioPlayback();
     };
@@ -671,6 +816,12 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     }
     void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
   }, [open, activeIdx, isPlaying, voiceEnabled, selectedVoice, exporting]);
+
+  useEffect(() => {
+    if (!open || !isOwner || !autoDownload || exporting) return;
+    onAutoDownloadHandled?.();
+    void handleExportVideo();
+  }, [open, isOwner, autoDownload]);
 
   useEffect(() => {
     if (!open) return;
@@ -703,9 +854,9 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     localTime: number,
     globalTime: number,
     forceExportActive = false,
-    mode: VideoAspectMode = aspectModeRef.current
+    mode: VideoAspectMode = '16:9'
   ) => {
-    const isPortrait = mode === '9:16';
+    const isPortrait = mode !== '16:9';
     const W = isPortrait ? 720 : 1280;
     const H = isPortrait ? 1280 : 720;
     const chDuration = durationsRef.current[idx] || FALLBACK_CHAPTER_SEC;
@@ -1109,7 +1260,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
     rafId = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, exporting, palette, chapters, aspectMode]);
+  }, [open, exporting, palette, chapters]);
 
   const jumpToGlobalTime = (targetSec: number) => {
     let remaining = Math.max(0, targetSec);
@@ -1132,6 +1283,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     setActiveIdx(targetIdx);
     setSceneTime(clampedLocal);
     if (voiceEnabled && isPlaying) {
+      ensureUnlockedAudio();
       void playChapterAudio(targetIdx, selectedVoice, clampedLocal);
     }
   };
@@ -1154,18 +1306,19 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   };
 
   const encodeFullVideoBlob = async (
-    targetAspect: VideoAspectMode,
-    videoBitrate: number,
-    skipServerMp4Convert = false
+    targetAspect: VideoAspectMode = '16:9',
+    videoBitrate = 3_200_000,
+    skipServerMp4Convert = false,
+    targetQuality: VideoQualityMode = 'compact'
   ): Promise<{ blob: Blob; totalExportSec: number }> => {
     const previewCanvas = canvasRef.current;
     const previewCtx = previewCanvas?.getContext('2d') || null;
-    const EXPORT_W = targetAspect === '9:16' ? 1080 : 1920;
-    const EXPORT_H = targetAspect === '9:16' ? 1920 : 1080;
+    const EXPORT_W = 1920;
+    const EXPORT_H = 1080;
     const EXPORT_SCALE = 1.5;
     const EXPORT_FPS = 30;
     const AUDIO_SAMPLE_RATE = 48_000;
-    const AUDIO_BITRATE = targetAspect === '9:16' ? 192_000 : 256_000;
+    const AUDIO_BITRATE = 128_000;
 
     // 1. جلب وفك تشفير التعليق الصوتي المصري لكل الفصول بدقة 48kHz
     const decodedBuffers: (AudioBuffer | null)[] = Array(chapters.length).fill(null);
@@ -1273,14 +1426,19 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
     if (selectedAvcCodec && audioCodecSupported) {
       try {
-        setExportNote(
-          targetAspect === '9:16'
-            ? 'جاري تجهيز الفيديو الطولي لحالة واتساب (1080×1920 Full HD)...'
-            : 'جاري إنشاء ملف MP4 فائق الجودة (Full HD 1080p · H.264 + AAC)...'
-        );
+        setExportNote('جاري إنشاء ملف MP4 فائق الجودة (Full HD 1080p · H.264 + AAC)...');
 
         const totalAudioSamples = Math.max(1, Math.ceil(totalExportSec * AUDIO_SAMPLE_RATE));
         const offlineAudio = new OfflineAudioContext(2, totalAudioSamples, AUDIO_SAMPLE_RATE);
+        const hasVoiceClips = decodedBuffers.some(Boolean);
+        scheduleStudioMusicBed(
+          offlineAudio,
+          offlineAudio.destination,
+          0,
+          totalExportSec,
+          chapterSecList,
+          hasVoiceClips ? 0.055 : 0.14
+        );
         let audioOffsetSec = 0;
         for (let i = 0; i < chapters.length; i += 1) {
           const buf = decodedBuffers[i];
@@ -1332,6 +1490,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
           width: EXPORT_W,
           height: EXPORT_H,
           bitrate: videoBitrate,
+          bitrateMode: 'variable',
           framerate: EXPORT_FPS,
         });
 
@@ -1371,7 +1530,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
         const totalFrames = Math.ceil(totalExportSec * EXPORT_FPS);
         const frameDurationUs = Math.round(1_000_000 / EXPORT_FPS);
-        const maxProgress = skipServerMp4Convert ? 82 : 95;
+        const maxProgress = 82;
 
         for (let frameIdx = 0; frameIdx < totalFrames; frameIdx += 1) {
           if (encoderFailure) throw encoderFailure;
@@ -1386,7 +1545,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
           if (previewCtx && frameIdx % 6 === 0) {
             activeIdxRef.current = chIdx;
             sceneTimeRef.current = localTime;
-            drawScene(previewCtx, chIdx, localTime, elapsed, true, aspectModeRef.current);
+            drawScene(previewCtx, chIdx, localTime, elapsed, true, '16:9');
           }
 
           const frame = new VideoFrame(exportCanvas, {
@@ -1413,10 +1572,33 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
         audioEncoder.close();
         muxer.finalize();
 
-        return {
-          blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }),
-          totalExportSec,
-        };
+        const rawMp4Blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+        if (skipServerMp4Convert) {
+          return { blob: rawMp4Blob, totalExportSec };
+        }
+
+        // ضغط ذكي عبر FFmpeg (libx264 tune animation) للحصول على أصغر حجم ممكن مع الحفاظ على حدة Full HD 1080p
+        setExportNote(
+          'جاري ضغط الفيديو بذكاء (H.264) لتقليل الحجم للمنصات مع الحفاظ على دقة 1080p...'
+        );
+        setExportProgress(90);
+        try {
+          const optRes = await fetch('/api/video/convert-mp4', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'video/mp4',
+              'x-video-quality': targetQuality,
+            },
+            body: rawMp4Blob,
+          });
+          if (optRes.ok) {
+            return { blob: await optRes.blob(), totalExportSec };
+          }
+        } catch {
+          // fallback to WebCodecs output if server optimize is unavailable
+        }
+
+        return { blob: rawMp4Blob, totalExportSec };
       } catch {
         // Fallback to MediaRecorder + FFmpeg
       }
@@ -1435,10 +1617,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     }
 
     const canvasStream = exportCanvas.captureStream(EXPORT_FPS);
-    const tracks = [...canvasStream.getVideoTracks()];
-    if (decodedBuffers.some(Boolean)) {
-      tracks.push(...audioDest.stream.getAudioTracks());
-    }
+    const tracks = [...canvasStream.getVideoTracks(), ...audioDest.stream.getAudioTracks()];
     const combinedStream = new MediaStream(tracks);
 
     const nativeMp4Type = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1,mp4a.40.2')
@@ -1476,7 +1655,18 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
         resolve(new Blob(chunks, { type: fallbackMime || 'video/webm' }));
       };
 
-      let offsetSec = audioCtx.currentTime + 0.15;
+      const startAt = audioCtx.currentTime + 0.15;
+      const hasVoiceClips = decodedBuffers.some(Boolean);
+      scheduleStudioMusicBed(
+        audioCtx,
+        audioDest,
+        startAt,
+        totalExportSec,
+        chapterSecList,
+        hasVoiceClips ? 0.055 : 0.14
+      );
+
+      let offsetSec = startAt;
       for (let i = 0; i < chapters.length; i += 1) {
         const buf = decodedBuffers[i];
         if (buf) {
@@ -1501,7 +1691,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
         if (previewCtx) {
           activeIdxRef.current = chIdx;
           sceneTimeRef.current = localTime;
-          drawScene(previewCtx, chIdx, localTime, elapsed, true, aspectModeRef.current);
+          drawScene(previewCtx, chIdx, localTime, elapsed, true, '16:9');
         }
 
         setExportProgress(Math.min(80, 24 + Math.round((elapsed / totalExportSec) * 56)));
@@ -1512,18 +1702,24 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
       }, 33);
     });
 
-    if (nativeMp4Type || skipServerMp4Convert) {
+    if (skipServerMp4Convert) {
       return { blob: recordedBlob, totalExportSec };
     }
 
-    setExportNote('جاري تحويل الفيديو على الخادم إلى MP4 بأعلى جودة (1080p H.264)...');
+    setExportNote('جاري ضغط وتحويل الفيديو عبر الخادم إلى MP4 بجودة عالية وحجم خفيف...');
     setExportProgress(88);
     const convRes = await fetch('/api/video/convert-mp4', {
       method: 'POST',
-      headers: { 'Content-Type': recordedBlob.type || 'video/webm' },
+      headers: {
+        'Content-Type': recordedBlob.type || 'video/webm',
+        'x-video-quality': targetQuality,
+      },
       body: recordedBlob,
     });
     if (!convRes.ok) {
+      if (nativeMp4Type) {
+        return { blob: recordedBlob, totalExportSec };
+      }
       let errMsg = 'تعذر تحويل الفيديو لصيغة MP4.';
       try {
         const data = (await convRes.json()) as { error?: string };
@@ -1538,19 +1734,22 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   };
 
   const handleExportVideo = async () => {
+    if (!isOwner) return;
     const safeDurationBackup = [...durationsRef.current];
-    setExportNote('جاري تجهيز المقاطع الصوتية المصرية تمهيداً لتصدير MP4 بدقة Full HD 1080p...');
+    setExportNote('جاري تجهيز فيديو MP4 بدقة Full HD 1080p وحجم خفيف مناسب لكل المنصات...');
     setExporting(true);
     setExportProgress(2);
     setIsPlaying(false);
     stopAudioPlayback();
 
     try {
-      const { blob } = await encodeFullVideoBlob(aspectMode, 14_000_000, false);
-      const label = aspectMode === '9:16' ? 'Portrait-1080x1920' : 'FullHD-1080p';
-      triggerFileDownload(blob, `${getSafeStoreFilePrefix()}-${label}.mp4`);
+      const { blob } = await encodeFullVideoBlob('16:9', 3_200_000, false, 'compact');
+      const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
+      triggerFileDownload(blob, `${getSafeStoreFilePrefix()}-FullHD-1080p.mp4`);
       setExportProgress(100);
-      setExportNote('تم تحميل الفيديو بصيغة MP4 بأعلى جودة (Full HD 1080p) مع الصوت المصري!');
+      setExportNote(
+        `تم تحميل الفيديو بصيغة MP4 (1080p) بحجم ${sizeMb} MB — جاهز للنشر على تيك توك وإنستجرام وفيسبوك وتيليجرام ويوتيوب بأعلى وضوح!`
+      );
       setIsPlaying(true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'تعذر تصدير الفيديو بصيغة MP4.';
@@ -1559,102 +1758,6 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
       durationsRef.current = safeDurationBackup;
       setExporting(false);
     }
-  };
-
-  const handlePrepareWhatsAppStatus = async () => {
-    const safeDurationBackup = [...durationsRef.current];
-    setAspectMode('9:16');
-    aspectModeRef.current = '9:16';
-    setWhatsappParts([]);
-    setExportNote('جاري تجهيز الفيديو بمقاس حالة واتساب (9:16) وتقسيمه لأجزاء 30 ثانية متوافقة 100%...');
-    setExporting(true);
-    setExportProgress(2);
-    setIsPlaying(false);
-    stopAudioPlayback();
-
-    try {
-      const { blob, totalExportSec } = await encodeFullVideoBlob('9:16', 3_000_000, true);
-      setExportNote('جاري ضغط وتقسيم الفيديو إلى مقاطع MP4 (30 ثانية لكل حالة واتساب)...');
-      setExportProgress(86);
-
-      const waRes = await fetch('/api/video/whatsapp-status', {
-        method: 'POST',
-        headers: {
-          'Content-Type': blob.type || 'video/mp4',
-          'x-video-duration': String(Math.round(totalExportSec)),
-        },
-        body: blob,
-      });
-
-      const data = (await waRes.json()) as {
-        parts?: WhatsAppStatusPart[];
-        error?: string;
-      };
-      if (!waRes.ok || !data.parts || data.parts.length === 0) {
-        throw new Error(data.error || 'تعذر تجهيز مقاطع حالة واتساب.');
-      }
-
-      setWhatsappParts(data.parts);
-      setExportProgress(100);
-      setExportNote(
-        `تم تجهيز ${data.parts.length} أجزاء MP4 متتالية (30 ثانية لكل جزء · حجم خفيف وجودة عالية) لنشرها مباشرة على حالة واتساب!`
-      );
-      setIsPlaying(true);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'تعذر تجهيز مقاطع حالة واتساب.';
-      setExportNote(msg);
-    } finally {
-      durationsRef.current = safeDurationBackup;
-      setExporting(false);
-    }
-  };
-
-  const handleShareOrDownloadPart = async (part: WhatsAppStatusPart) => {
-    setSharingPartIdx(part.index);
-    try {
-      const res = await fetch(part.url);
-      if (!res.ok) throw new Error('انتهت صلاحية المقطع، أعد التجهيز من فضلك.');
-      const blob = await res.blob();
-      const fileName = `${getSafeStoreFilePrefix()}-whatsapp-part-${part.index}.mp4`;
-      const file = new File([blob], fileName, { type: 'video/mp4' });
-
-      if (
-        typeof navigator !== 'undefined' &&
-        typeof navigator.share === 'function' &&
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [file] })
-      ) {
-        await navigator.share({
-          files: [file],
-          title: `${storeName} - ${part.title} (${part.timeRange})`,
-          text: `${part.title} من شرح ${storeName}`,
-        });
-        return;
-      }
-
-      triggerFileDownload(blob, fileName);
-      setExportNote(
-        `تم تحميل ${part.title} (${part.timeRange}) — افتح واتساب على موبايلك أو واتساب ويب واختر "حالتي" لنشر المقطع بالترتيب.`
-      );
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        setExportNote((err as Error)?.message || 'تعذر مشاركة أو تحميل الجزء.');
-      }
-    } finally {
-      setSharingPartIdx(null);
-    }
-  };
-
-  const handleDownloadAllWhatsAppParts = async () => {
-    for (let i = 0; i < whatsappParts.length; i += 1) {
-      const part = whatsappParts[i];
-      const res = await fetch(part.url);
-      if (!res.ok) continue;
-      const blob = await res.blob();
-      triggerFileDownload(blob, `${getSafeStoreFilePrefix()}-whatsapp-part-${part.index}.mp4`);
-      await new Promise((r) => setTimeout(r, 450));
-    }
-    setExportNote('تم تحميل جميع أجزاء حالة واتساب بالترتيب! انشرها من الجزء 1 إلى الأخير في حالتك.');
   };
 
   if (!open) return null;
@@ -1668,7 +1771,14 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
         role="dialog"
         aria-modal="true"
         aria-label="فيديو شرح الموقع من الصفر حتى الشجرة"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (autoplayBlocked && voiceEnabled && isPlaying) {
+            ensureUnlockedAudio();
+            setAutoplayBlocked(false);
+            void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
+          }
+        }}
         className="explainer-video-stage glass-card flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-brand-accent/30 bg-brand-bg"
       >
         {/* الرأس */}
@@ -1682,67 +1792,24 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
                 شرح {storeName} الكامل (دقيقتان) · من تسجيل الدخول للشجرة
               </h2>
               <p className="text-[11px] text-brand-secondary">
-                12 فصلاً بدقة Full HD 1080p · يدعم 16:9 العادي ومقاس 9:16 الجاهز لحالة واتساب
+                12 فصلاً بدقة Full HD 1080p · جودة موحدة وحجم خفيف مناسب لكل المنصات
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center overflow-hidden rounded-xl border border-brand-accent/30 bg-brand-surface p-0.5">
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => setAspectMode('16:9')}
-                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
-                  aspectMode === '16:9'
-                    ? 'bg-brand-accent text-brand-bg'
-                    : 'text-brand-text/80 hover:text-brand-text'
-                }`}
-              >
-                <Monitor className="h-3.5 w-3.5" />
-                <span>16:9 عادي</span>
-              </button>
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => setAspectMode('9:16')}
-                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
-                  aspectMode === '9:16'
-                    ? 'bg-emerald-500 text-white'
-                    : 'text-brand-text/80 hover:text-brand-text'
-                }`}
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                <span>9:16 حالة واتس</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 rounded-xl border border-brand-accent/30 bg-brand-surface px-2.5 py-1">
+            <div className="flex items-center gap-1.5 rounded-xl border border-brand-accent/30 bg-brand-surface px-3 py-1.5">
               <Mic className="h-3.5 w-3.5 text-brand-accent" />
-              <select
-                value={selectedVoice}
-                disabled={exporting}
-                aria-label="اختيار صوت المعلق المصري"
-                onChange={(e) => {
-                  const nextVoice = e.target.value as EgyptianVoiceId;
-                  stopAudioPlayback();
-                  setSelectedVoice(nextVoice);
-                  if (!voiceEnabled) setVoiceEnabled(true);
-                }}
-                className="bg-transparent text-xs font-bold text-brand-text focus:outline-none"
-              >
-                {EGYPTIAN_VOICES.map((v) => (
-                  <option key={v.id} value={v.id} className="bg-brand-bg text-white">
-                    {v.label} ({v.hint})
-                  </option>
-                ))}
-              </select>
+              <span className="text-xs font-bold text-brand-text">
+                صوت مصري رجالي رزين وواضح
+              </span>
             </div>
 
             <button
               type="button"
               disabled={exporting}
               onClick={() => {
+                ensureUnlockedAudio();
                 const next = !voiceEnabled;
                 setVoiceEnabled(next);
                 if (!next) {
@@ -1768,38 +1835,26 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
                 {audioLoading
                   ? 'جاري تجهيز الصوت...'
                   : voiceEnabled
-                    ? 'صوت المعلق المصري: مفعّل'
-                    : 'تشغيل الصوت المصري'}
+                    ? 'الصوت: مفعّل'
+                    : 'تشغيل الصوت'}
               </span>
             </button>
 
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={handleExportVideo}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-brand-primary bg-brand-primary px-3 text-xs font-bold text-white transition-colors hover:brightness-110 disabled:opacity-60"
-            >
-              <Download className="h-4 w-4" />
-              <span>
-                {exporting
-                  ? `جاري التصدير... ${exportProgress}%`
-                  : 'تحميل MP4 (1080p)'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={handlePrepareWhatsAppStatus}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-400/70 bg-emerald-600 px-3 text-xs font-bold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60"
-            >
-              <MessageCircle className="h-4 w-4" />
-              <span>
-                {exporting
-                  ? `تجهيز واتساب... ${exportProgress}%`
-                  : 'تجهيز لحالة واتساب'}
-              </span>
-            </button>
+            {isOwner && (
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={handleExportVideo}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-brand-primary bg-brand-primary px-3 text-xs font-bold text-white transition-colors hover:brightness-110 disabled:opacity-60"
+              >
+                <Download className="h-4 w-4" />
+                <span>
+                  {exporting
+                    ? `جاري التصدير... ${exportProgress}%`
+                    : 'تحميل MP4 (1080p)'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1815,9 +1870,39 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
         {/* شاشة الفيديو */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {audioError && (
-            <p className="mb-3 rounded-xl border border-red-400/40 bg-red-500/15 px-4 py-2 text-xs text-red-200">
-              {audioError}
-            </p>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+              <span>{audioError}</span>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => {
+                  ttsQuotaBlockedRef.current = false;
+                  setAudioError(null);
+                  stopAudioPlayback();
+                  if (voiceEnabled && isPlaying) {
+                    void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
+                  }
+                }}
+                className="rounded-lg border border-amber-300/40 bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold text-amber-100 hover:bg-amber-400/25"
+              >
+                إعادة محاولة الصوت الذكي
+              </button>
+            </div>
+          )}
+          {autoplayBlocked && voiceEnabled && (
+            <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-brand-accent/40 bg-brand-accent/10 px-4 py-2 text-xs text-brand-accent">
+              <span>المتصفح ينتظر تفاعل لتشغيل الصوت — اضغط لتشغيل الصوت الآن</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoplayBlocked(false);
+                  void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
+                }}
+                className="rounded-lg bg-brand-accent px-3 py-1 text-[11px] font-bold text-brand-bg"
+              >
+                تشغيل الصوت
+              </button>
+            </div>
           )}
           {exportNote && (
             <p className="mb-3 rounded-xl border border-brand-accent/35 bg-brand-surface px-4 py-2 text-xs text-brand-accent">
@@ -1825,85 +1910,38 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
             </p>
           )}
 
-          {whatsappParts.length > 0 && (
-            <div className="mb-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/35 p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                  <div>
-                    <h3 className="text-sm font-bold text-white">
-                      مقاطع حالة واتساب جاهزة للنشر ({whatsappParts.length} أجزاء × 30 ثانية)
-                    </h3>
-                    <p className="text-[11px] text-emerald-200/80">
-                      مقاس طولي 9:16 (1080×1920) بصيغة MP4 متوافقة 100% مع حالات واتساب بدون قص أو فقدان جودة
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDownloadAllWhatsAppParts}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold text-white hover:bg-emerald-400"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>تحميل كل الأجزاء بالترتيب</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                {whatsappParts.map((part) => (
-                  <div
-                    key={part.fileName}
-                    className="flex flex-col justify-between gap-2 rounded-xl border border-emerald-400/25 bg-brand-bg/80 p-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-300">{part.title}</span>
-                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 tabular-nums">
-                        {part.timeRange}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-brand-secondary">
-                      MP4 · {(part.sizeBytes / (1024 * 1024)).toFixed(1)} MB
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <a
-                        href={part.url}
-                        download={`${getSafeStoreFilePrefix()}-whatsapp-part-${part.index}.mp4`}
-                        className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 text-[11px] font-bold text-brand-text hover:border-emerald-400"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>تحميل</span>
-                      </a>
-                      <button
-                        type="button"
-                        disabled={sharingPartIdx === part.index}
-                        onClick={() => void handleShareOrDownloadPart(part)}
-                        className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2 text-[11px] font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
-                      >
-                        <Share2 className="h-3.5 w-3.5" />
-                        <span>{sharingPartIdx === part.index ? 'جاري...' : 'نشر واتس'}</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="relative overflow-hidden rounded-2xl border border-brand-accent/25 bg-brand-bg shadow-2xl">
-            <div className="flex items-center justify-center bg-black/25">
+            <div className="relative flex items-center justify-center bg-black/25">
               <canvas
                 ref={canvasRef}
-                width={aspectMode === '9:16' ? 720 : 1280}
-                height={aspectMode === '9:16' ? 1280 : 720}
+                width={1280}
+                height={720}
                 onClick={() => {
-                  if (!exporting) setIsPlaying((prev) => !prev);
+                  if (exporting) return;
+                  ensureUnlockedAudio();
+                  if (autoplayBlocked && voiceEnabled && isPlaying) {
+                    setAutoplayBlocked(false);
+                    void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
+                    return;
+                  }
+                  setIsPlaying((prev) => !prev);
                 }}
-                className={
-                  aspectMode === '9:16'
-                    ? 'mx-auto aspect-[9/16] max-h-[54vh] w-auto cursor-pointer'
-                    : 'aspect-video w-full cursor-pointer'
-                }
+                className="aspect-video w-full cursor-pointer"
               />
+              {autoplayBlocked && voiceEnabled && !exporting && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    ensureUnlockedAudio();
+                    setAutoplayBlocked(false);
+                    void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
+                  }}
+                  className="absolute bottom-4 left-4 z-10 inline-flex items-center gap-2 rounded-xl border border-brand-accent bg-brand-bg/90 px-4 py-2 text-xs font-bold text-brand-accent shadow-lg backdrop-blur-md hover:bg-brand-accent hover:text-brand-bg"
+                >
+                  <Volume2 className="h-4 w-4" />
+                  <span>اضغط لتشغيل التعليق الصوتي</span>
+                </button>
+              )}
             </div>
 
             {/* شريط التحكم في المشغل */}
@@ -1911,7 +1949,10 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
               <button
                 type="button"
                 disabled={exporting}
-                onClick={() => setIsPlaying((prev) => !prev)}
+                onClick={() => {
+                  ensureUnlockedAudio();
+                  setIsPlaying((prev) => !prev);
+                }}
                 aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent text-brand-bg transition-transform hover:scale-105 disabled:opacity-60"
               >

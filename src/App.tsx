@@ -242,7 +242,9 @@ export default function App() {
     }
   });
   const [explainerVideoOpen, setExplainerVideoOpen] = useState(false);
+  const [explainerAutoDownload, setExplainerAutoDownload] = useState(false);
   const [paletteModalOpen, setPaletteModalOpen] = useState(false);
+  const [previewAsCustomer, setPreviewAsCustomer] = useState(false);
   const [isGuestMode, setIsGuestMode] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem('badalpro_guest_v1') === 'true';
@@ -267,8 +269,22 @@ export default function App() {
     }
   }, [isGuestMode, user]);
 
-  const isAdmin = isAdminUser(user);
+  const isRealAdmin = isAdminUser(user);
+  const isAdmin = isRealAdmin && !previewAsCustomer;
   const isGuestBrowsing = !user && isGuestMode;
+
+  const handleTogglePreviewAsCustomer = () => {
+    if (!isRealAdmin) return;
+    setPreviewAsCustomer((prev) => {
+      const next = !prev;
+      if (next) {
+        setCustomizerOpen(false);
+        setPaletteModalOpen(false);
+        setInboxOpen(false);
+      }
+      return next;
+    });
+  };
 
   const activePalette = useMemo(
     () =>
@@ -347,6 +363,7 @@ export default function App() {
       if (!isAdminUser(nextUser)) {
         setCustomizerOpen(false);
         setPaletteModalOpen(false);
+        setPreviewAsCustomer(false);
       }
     });
     return () => {
@@ -835,7 +852,21 @@ export default function App() {
         onToggleSnow={() => setSnowEnabled((prev) => !prev)}
         activePalette={activePalette}
         onOpenPaletteModal={isAdmin ? () => setPaletteModalOpen(true) : undefined}
-        onOpenExplainerVideo={() => setExplainerVideoOpen(true)}
+        onOpenExplainerVideo={() => {
+          setExplainerAutoDownload(false);
+          setExplainerVideoOpen(true);
+        }}
+        onDownloadExplainerVideo={
+          isAdmin
+            ? () => {
+                setExplainerAutoDownload(true);
+                setExplainerVideoOpen(true);
+              }
+            : undefined
+        }
+        canToggleCustomerPreview={isRealAdmin}
+        previewAsCustomer={previewAsCustomer}
+        onTogglePreviewAsCustomer={isRealAdmin ? handleTogglePreviewAsCustomer : undefined}
         onNavigateView={setView}
         onSelectCategory={(cat) => handleScrollToProducts(cat)}
         onOpenCart={() => {
@@ -860,6 +891,8 @@ export default function App() {
           await signOutUser();
           setUser(null);
           setIsGuestMode(false);
+          setPreviewAsCustomer(false);
+          setExplainerAutoDownload(false);
           setGuestAuthPromptOpen(false);
           setCartOpen(false);
           setActiveProductModal(null);
@@ -871,6 +904,26 @@ export default function App() {
           setView('login');
         }}
       />
+
+      {user && isRealAdmin && previewAsCustomer && (
+        <div className="border-b border-brand-accent/35 bg-brand-surface/85 px-4 py-2.5 sm:px-6">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-brand-text">
+              <Eye className="h-4 w-4 shrink-0 text-brand-accent" />
+              <span>
+                أنت تشاهد الموقع الآن <strong className="text-brand-accent">كعميل عادي</strong> (أدوات المالك مخفية مؤقتاً للمعاينة).
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewAsCustomer(false)}
+              className="rounded-xl border border-brand-accent bg-brand-accent px-3.5 py-1.5 font-bold text-brand-bg transition-colors hover:brightness-110"
+            >
+              العودة لوضع المالك
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1">
         {authLoading ? (
@@ -1935,7 +1988,13 @@ export default function App() {
         storeName={storeConfig.storeName}
         categories={storeConfig.categories}
         palette={activePalette}
-        onClose={() => setExplainerVideoOpen(false)}
+        isOwner={Boolean(user && isAdmin)}
+        autoDownload={explainerAutoDownload}
+        onAutoDownloadHandled={() => setExplainerAutoDownload(false)}
+        onClose={() => {
+          setExplainerVideoOpen(false);
+          setExplainerAutoDownload(false);
+        }}
       />
 
       {/* نافذة تنبيه وضع الضيف عند محاولة الشراء */}

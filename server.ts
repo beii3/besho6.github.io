@@ -122,6 +122,7 @@ const ttsAi = process.env.GEMINI_API_KEY
   : null;
 
 const ALLOWED_TTS_VOICES = new Set(['Charon', 'Puck', 'Fenrir', 'Kore', 'Zephyr']);
+const ttsCooldownUntil = new Map<string, number>();
 
 const GOVERNORATE_RATES: Record<string, { id: string; label: string; cost: number; eta: string }> = {
   cairo_giza: { id: 'cairo_giza', label: 'القاهرة والجيزة', cost: 100, eta: '1-2 يوم عمل' },
@@ -884,12 +885,11 @@ async function startServer() {
     res.status(201).json({ message, thread: updatedThread });
   });
 
-  // 4. توليد التعليق الصوتي المصري للفيديو الشارح عبر Gemini TTS
+  // 4. توليد التعليق الصوتي المصري للفيديو الشارح عبر Gemini TTS (صوت رجل مصري رزين وواضح)
   app.post('/api/tts/egyptian', async (req, res) => {
     const body = req.body as { text?: unknown; voice?: unknown; style?: unknown } | undefined;
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
-    const rawVoice = typeof body?.voice === 'string' ? body.voice.trim() : 'Charon';
-    const voiceName = ALLOWED_TTS_VOICES.has(rawVoice) ? rawVoice : 'Charon';
+    const voiceName = 'Charon';
 
     if (!text || text.length > 1400) {
       res.status(400).json({ error: 'النص المطلوب تحويله لصوت غير صالح أو أطول من المسموح.' });
@@ -906,15 +906,11 @@ async function startServer() {
     const voiceStyle =
       typeof body?.style === 'string' && body.style.trim()
         ? body.style.trim().slice(0, 300)
-        : voiceName === 'Puck'
-          ? 'Energetic, charismatic young Egyptian Arabic male host from Cairo speaking natural Egyptian dialect (لهجة مصرية شبابية واضحة وحماسية) with crisp broadcast clarity.'
-          : voiceName === 'Kore'
-            ? 'Warm, articulate Egyptian Arabic female commercial presenter from Cairo speaking natural Egyptian dialect (لهجة مصرية دافئة وواضحة) with studio clarity.'
-            : 'Warm, authoritative, charismatic Egyptian Arabic male narrator and commercial presenter from Cairo speaking authentic Cairo Egyptian dialect (لهجة مصرية أصيلة فخمة وواضحة) with crisp studio clarity and smooth pacing.';
+        : 'Calm, dignified, authoritative, crystal-clear Egyptian Arabic male narrator from Cairo speaking natural, steady Cairo Egyptian dialect (صوت رجل مصري رزين وفخم وواضح جداً بلهجة قاهرية أصيلة) at a measured, confident pace with crisp studio clarity.';
 
     const cacheKey = crypto
       .createHash('sha1')
-      .update(`eg-v2:${voiceName}:${voiceStyle}:${text}`)
+      .update(`eg-v3-charon:${voiceName}:${voiceStyle}:${text}`)
       .digest('hex');
     const cacheFile = path.join(TTS_CACHE_DIR, `${cacheKey}.wav`);
 
@@ -959,12 +955,28 @@ async function startServer() {
       });
     };
 
+    const tryGenerateTts = async (modelName: string) => {
+      const cooldown = ttsCooldownUntil.get(modelName) || 0;
+      if (Date.now() < cooldown) {
+        throw new Error('429 RESOURCE_EXHAUSTED (cooldown)');
+      }
+      try {
+        return await generateWithModel(modelName);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+          ttsCooldownUntil.set(modelName, Date.now() + 60_000);
+        }
+        throw err;
+      }
+    };
+
     try {
       let response;
       try {
-        response = await generateWithModel('gemini-3.8-flash-tts');
+        response = await tryGenerateTts('gemini-3.8-flash-lite-tts');
       } catch {
-        response = await generateWithModel('gemini-3.8-flash-lite-tts');
+        response = await tryGenerateTts('gemini-3.8-flash-tts');
       }
 
       const audioPart = response.candidates?.[0]?.content?.parts?.find(
@@ -992,17 +1004,18 @@ async function startServer() {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'تعذر توليد التعليق الصوتي المصري.';
-      const status = message.includes('429') || message.includes('RESOURCE_EXHAUSTED') ? 429 : 502;
+      const isQuota = message.includes('429') || message.includes('RESOURCE_EXHAUSTED');
+      const status = isQuota ? 429 : 502;
       res.status(status).json({
-        error:
-          status === 429
-            ? 'تم تجاوز حد طلبات الصوت مؤقتاً، حاول مرة أخرى بعد لحظات.'
-            : `تعذر توليد التعليق الصوتي المصري: ${message}`,
+        code: isQuota ? 'TTS_QUOTA_EXCEEDED' : 'TTS_FAILED',
+        error: isQuota
+          ? 'تم استهلاك الحد المجاني اليومي لصوت الذكاء الاصطناعي (10 طلبات يومياً) — يمكنك تفعيل مفتاح مدفوع في Settings > Secrets أو استخدام الصوت المحلي.'
+          : `تعذر توليد التعليق الصوتي المصري: ${message}`,
       });
     }
   });
 
-  // 5. تحويل الفيديو إلى MP4 بأعلى جودة عبر FFmpeg (احتياطي عند عدم توفر WebCodecs H.264 بالمتصفح)
+  // 5. تحويل وضغط الفيديو إلى MP4 بجودة عالية وحجم صغير مناسب لكل المنصات عبر FFmpeg
   app.post(
     '/api/video/convert-mp4',
     express.raw({ type: ['video/*', 'application/octet-stream'], limit: '250mb' }),
@@ -1012,37 +1025,99 @@ async function startServer() {
         return;
       }
 
+      const qualityHeader = String(req.headers['x-video-quality'] || 'compact').trim().toLowerCase();
+      const isUltra = qualityHeader === 'ultra';
+
       let tmpDir = '';
       try {
         tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'explainer-mp4-'));
-        const inputPath = path.join(tmpDir, 'input.webm');
+        const inputExt = String(req.headers['content-type'] || '').includes('mp4') ? 'mp4' : 'webm';
+        const inputPath = path.join(tmpDir, `input.${inputExt}`);
         const outputPath = path.join(tmpDir, 'output.mp4');
         await fs.promises.writeFile(inputPath, req.body);
 
-        await execFileAsync(
-          '/usr/bin/ffmpeg',
-          [
-            '-y',
-            '-i',
-            inputPath,
-            '-c:v',
-            'libx264',
-            '-preset',
-            'medium',
-            '-crf',
-            '16',
-            '-pix_fmt',
-            'yuv420p',
-            '-c:a',
-            'aac',
-            '-b:a',
-            '256k',
-            '-movflags',
-            '+faststart',
-            outputPath,
-          ],
-          { timeout: 240_000, maxBuffer: 10 * 1024 * 1024 }
-        );
+        const ffmpegArgs = isUltra
+          ? [
+              '-y',
+              '-i',
+              inputPath,
+              '-map',
+              '0:v:0',
+              '-map',
+              '0:a?',
+              '-c:v',
+              'libx264',
+              '-profile:v',
+              'high',
+              '-level',
+              '4.1',
+              '-preset',
+              'fast',
+              '-tune',
+              'animation',
+              '-crf',
+              '18',
+              '-maxrate',
+              '3500k',
+              '-bufsize',
+              '7000k',
+              '-pix_fmt',
+              'yuv420p',
+              '-c:a',
+              'aac',
+              '-b:a',
+              '192k',
+              '-ac',
+              '2',
+              '-ar',
+              '48000',
+              '-movflags',
+              '+faststart',
+              outputPath,
+            ]
+          : [
+              '-y',
+              '-i',
+              inputPath,
+              '-map',
+              '0:v:0',
+              '-map',
+              '0:a?',
+              '-c:v',
+              'libx264',
+              '-profile:v',
+              'main',
+              '-level',
+              '4.0',
+              '-preset',
+              'fast',
+              '-tune',
+              'animation',
+              '-crf',
+              '24',
+              '-maxrate',
+              '900k',
+              '-bufsize',
+              '1800k',
+              '-pix_fmt',
+              'yuv420p',
+              '-c:a',
+              'aac',
+              '-b:a',
+              '96k',
+              '-ac',
+              '2',
+              '-ar',
+              '48000',
+              '-movflags',
+              '+faststart',
+              outputPath,
+            ];
+
+        await execFileAsync('/usr/bin/ffmpeg', ffmpegArgs, {
+          timeout: 240_000,
+          maxBuffer: 10 * 1024 * 1024,
+        });
 
         const mp4Bytes = await fs.promises.readFile(outputPath);
         res.setHeader('Content-Type', 'video/mp4');
@@ -1059,148 +1134,6 @@ async function startServer() {
       }
     }
   );
-
-  // 6. تجهيز الفيديو كأجزاء متتالية لحالة واتساب (30 ثانية · MP4 H.264 Main + AAC · حجم مناسب للواتساب)
-  const WHATSAPP_JOBS_ROOT = path.join(os.tmpdir(), 'wa-status-jobs');
-  const formatPartClock = (sec: number) => {
-    const safe = Math.max(0, Math.round(sec));
-    const m = Math.floor(safe / 60);
-    const s = safe % 60;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  };
-
-  app.post(
-    '/api/video/whatsapp-status',
-    express.raw({ type: ['video/*', 'application/octet-stream'], limit: '250mb' }),
-    async (req, res) => {
-      if (!Buffer.isBuffer(req.body) || req.body.length < 1024) {
-        res.status(400).json({ error: 'ملف الفيديو المرسل غير صالح أو فارغ.' });
-        return;
-      }
-
-      const rawTotalSec = Number(req.headers['x-video-duration'] || 120);
-      const totalDurationSec = Number.isFinite(rawTotalSec) && rawTotalSec > 1 ? rawTotalSec : 120;
-
-      const jobId = crypto.randomUUID();
-      const jobDir = path.join(WHATSAPP_JOBS_ROOT, jobId);
-
-      try {
-        await fs.promises.mkdir(jobDir, { recursive: true });
-        const inputExt = String(req.headers['content-type'] || '').includes('mp4') ? 'mp4' : 'webm';
-        const inputPath = path.join(jobDir, `source.${inputExt}`);
-        const segmentPattern = path.join(jobDir, 'part-%02d.mp4');
-        await fs.promises.writeFile(inputPath, req.body);
-
-        await execFileAsync(
-          '/usr/bin/ffmpeg',
-          [
-            '-y',
-            '-i',
-            inputPath,
-            '-map',
-            '0:v:0',
-            '-map',
-            '0:a?',
-            '-c:v',
-            'libx264',
-            '-profile:v',
-            'main',
-            '-level',
-            '4.0',
-            '-preset',
-            'veryfast',
-            '-crf',
-            '21',
-            '-maxrate',
-            '2800k',
-            '-bufsize',
-            '5600k',
-            '-vf',
-            'fps=30,format=yuv420p',
-            '-c:a',
-            'aac',
-            '-b:a',
-            '160k',
-            '-ac',
-            '2',
-            '-ar',
-            '48000',
-            '-force_key_frames',
-            'expr:gte(t,n_forced*30)',
-            '-sc_threshold',
-            '0',
-            '-f',
-            'segment',
-            '-segment_time',
-            '30',
-            '-reset_timestamps',
-            '1',
-            '-segment_format_options',
-            'movflags=+faststart',
-            segmentPattern,
-          ],
-          { timeout: 240_000, maxBuffer: 10 * 1024 * 1024 }
-        );
-
-        await fs.promises.rm(inputPath, { force: true }).catch(() => undefined);
-
-        const files = (await fs.promises.readdir(jobDir))
-          .filter((name) => /^part-\d{2}\.mp4$/.test(name))
-          .sort();
-
-        if (files.length === 0) {
-          throw new Error('لم يتم توليد أي مقاطع لحالة واتساب.');
-        }
-
-        const parts = await Promise.all(
-          files.map(async (fileName, index) => {
-            const stat = await fs.promises.stat(path.join(jobDir, fileName));
-            const startSec = index * 30;
-            const endSec = Math.min(totalDurationSec, (index + 1) * 30);
-            return {
-              index: index + 1,
-              fileName,
-              title: `الجزء ${index + 1}`,
-              timeRange: `${formatPartClock(startSec)} - ${formatPartClock(Math.max(startSec + 1, endSec))}`,
-              sizeBytes: stat.size,
-              url: `/api/video/whatsapp-part/${jobId}/${fileName}`,
-            };
-          })
-        );
-
-        // حذف تلقائي للملفات المؤقتة بعد 30 دقيقة
-        setTimeout(() => {
-          void fs.promises.rm(jobDir, { recursive: true, force: true }).catch(() => undefined);
-        }, 30 * 60 * 1000).unref();
-
-        res.json({ jobId, parts });
-      } catch (err) {
-        void fs.promises.rm(jobDir, { recursive: true, force: true }).catch(() => undefined);
-        const message = err instanceof Error ? err.message : 'تعذر تجهيز مقاطع حالة واتساب.';
-        res.status(500).json({ error: `تعذر تجهيز مقاطع حالة واتساب: ${message}` });
-      }
-    }
-  );
-
-  app.get('/api/video/whatsapp-part/:jobId/:fileName', async (req, res) => {
-    const jobId = String(req.params.jobId || '');
-    const fileName = String(req.params.fileName || '');
-    if (!/^[a-f0-9-]{8,64}$/i.test(jobId) || !/^part-\d{2}\.mp4$/.test(fileName)) {
-      res.status(400).json({ error: 'طلب غير صالح.' });
-      return;
-    }
-
-    const filePath = path.join(WHATSAPP_JOBS_ROOT, jobId, fileName);
-    try {
-      const stat = await fs.promises.stat(filePath);
-      res.setHeader('Content-Type', 'video/mp4');
-      res.setHeader('Content-Length', String(stat.size));
-      res.setHeader('Content-Disposition', `attachment; filename="whatsapp-status-${fileName}"`);
-      fs.createReadStream(filePath).pipe(res);
-    } catch {
-      res.status(404).json({ error: 'انتهت صلاحية هذا المقطع، برجاء إعادة تجهيز أجزاء واتساب.' });
-    }
-  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
