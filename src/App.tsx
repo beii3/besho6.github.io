@@ -1989,6 +1989,7 @@ export default function App() {
         categories={storeConfig.categories}
         palette={activePalette}
         isOwner={Boolean(user && isAdmin)}
+        userEmail={user?.email}
         autoDownload={explainerAutoDownload}
         onAutoDownloadHandled={() => setExplainerAutoDownload(false)}
         onClose={() => {

@@ -107,6 +107,8 @@ const SUPPORT_FILE = path.join(DATA_DIR, 'support-chats.json');
 const STORE_CONFIG_FILE = path.join(DATA_DIR, 'store-config.json');
 const REVIEWS_FILE = path.join(DATA_DIR, 'reviews.json');
 const TTS_CACHE_DIR = path.join(DATA_DIR, 'tts-cache');
+const SAVED_EXPLAINER_MP4 = path.join(DATA_DIR, 'site-explainer-saved.mp4');
+const SAVED_EXPLAINER_META = path.join(DATA_DIR, 'site-explainer-meta.json');
 const FREE_SHIPPING_THRESHOLD = 15000;
 
 const ttsAi = process.env.GEMINI_API_KEY
@@ -1134,6 +1136,184 @@ async function startServer() {
       }
     }
   );
+
+  // 6. الفيديو المسجل والمحفوظ داخل الموقع (للمشاهدة المباشرة بدون توليد صوت ذكي)
+  app.get('/api/video/saved-explainer/meta', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      if (!fs.existsSync(SAVED_EXPLAINER_MP4)) {
+        res.json({ exists: false });
+        return;
+      }
+      const stat = fs.statSync(SAVED_EXPLAINER_MP4);
+      if (stat.size < 2048) {
+        res.json({ exists: false });
+        return;
+      }
+      const meta = readJsonFile<{ updatedAt?: string; source?: string }>(
+        SAVED_EXPLAINER_META,
+        {}
+      );
+      res.json({
+        exists: true,
+        sizeBytes: stat.size,
+        updatedAt: meta.updatedAt || stat.mtime.toISOString(),
+        source: meta.source || 'recorded',
+      });
+    } catch {
+      res.json({ exists: false });
+    }
+  });
+
+  app.get('/api/video/saved-explainer.mp4', (req, res) => {
+    if (!fs.existsSync(SAVED_EXPLAINER_MP4)) {
+      res.status(404).json({ error: 'لا يوجد فيديو محفوظ حالياً على الخادم.' });
+      return;
+    }
+    const stat = fs.statSync(SAVED_EXPLAINER_MP4);
+    const total = stat.size;
+    const range = req.headers.range;
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Cache-Control', 'no-cache');
+
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (!match) {
+        res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        return;
+      }
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+        res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        return;
+      }
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      res.setHeader('Content-Length', String(end - start + 1));
+      fs.createReadStream(SAVED_EXPLAINER_MP4, { start, end }).pipe(res);
+      return;
+    }
+
+    res.setHeader('Content-Length', String(total));
+    fs.createReadStream(SAVED_EXPLAINER_MP4).pipe(res);
+  });
+
+  app.post(
+    '/api/video/save-explainer',
+    express.raw({ type: ['video/*', 'application/octet-stream'], limit: '150mb' }),
+    async (req, res) => {
+      if (!isAdminHeader(req)) {
+        res.status(403).json({ error: 'غير مصرح إلا لصاحب المتجر بحفظ الفيديو داخل الموقع.' });
+        return;
+      }
+      if (!Buffer.isBuffer(req.body) || req.body.length < 2048) {
+        res.status(400).json({ error: 'ملف الفيديو المرسل غير صالح أو فارغ.' });
+        return;
+      }
+
+      const sourceLabel =
+        String(req.headers['x-video-source'] || 'recorded').trim().slice(0, 40) || 'recorded';
+
+      let tmpDir = '';
+      try {
+        ensureDataDir();
+        tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'save-explainer-'));
+        const contentType = String(req.headers['content-type'] || '').toLowerCase();
+        const inputExt = contentType.includes('mp4') ? 'mp4' : 'webm';
+        const inputPath = path.join(tmpDir, `input.${inputExt}`);
+        const outputPath = path.join(tmpDir, 'saved-explainer.mp4');
+        await fs.promises.writeFile(inputPath, req.body);
+
+        await execFileAsync(
+          '/usr/bin/ffmpeg',
+          [
+            '-y',
+            '-i',
+            inputPath,
+            '-map',
+            '0:v:0',
+            '-map',
+            '0:a?',
+            '-vf',
+            'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+            '-c:v',
+            'libx264',
+            '-profile:v',
+            'main',
+            '-level',
+            '4.0',
+            '-preset',
+            'fast',
+            '-crf',
+            '24',
+            '-maxrate',
+            '1100k',
+            '-bufsize',
+            '2200k',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:a',
+            'aac',
+            '-b:a',
+            '96k',
+            '-ac',
+            '2',
+            '-ar',
+            '48000',
+            '-movflags',
+            '+faststart',
+            outputPath,
+          ],
+          {
+            timeout: 240_000,
+            maxBuffer: 10 * 1024 * 1024,
+          }
+        );
+
+        const tmpFinal = `${SAVED_EXPLAINER_MP4}.tmp`;
+        await fs.promises.copyFile(outputPath, tmpFinal);
+        await fs.promises.rename(tmpFinal, SAVED_EXPLAINER_MP4);
+        const stat = await fs.promises.stat(SAVED_EXPLAINER_MP4);
+        const updatedAt = new Date().toISOString();
+        writeJsonFile(SAVED_EXPLAINER_META, {
+          updatedAt,
+          sizeBytes: stat.size,
+          source: sourceLabel,
+        });
+
+        res.json({
+          ok: true,
+          exists: true,
+          sizeBytes: stat.size,
+          updatedAt,
+          source: sourceLabel,
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'تعذر حفظ الفيديو في الموقع.';
+        res.status(500).json({ error: `تعذر حفظ الفيديو في الموقع: ${message}` });
+      } finally {
+        if (tmpDir) {
+          void fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }
+    }
+  );
+
+  app.delete('/api/video/saved-explainer', (req, res) => {
+    if (!isAdminHeader(req)) {
+      res.status(403).json({ error: 'غير مصرح إلا لصاحب المتجر بحذف الفيديو المحفوظ.' });
+      return;
+    }
+    try {
+      if (fs.existsSync(SAVED_EXPLAINER_MP4)) fs.unlinkSync(SAVED_EXPLAINER_MP4);
+      if (fs.existsSync(SAVED_EXPLAINER_META)) fs.unlinkSync(SAVED_EXPLAINER_META);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'تعذر حذف الفيديو المحفوظ.' });
+    }
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

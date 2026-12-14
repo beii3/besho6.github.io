@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -9,6 +10,11 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Save,
+  Square,
+  Trash2,
+  Upload,
+  Video,
   Volume2,
   VolumeX,
   X,
@@ -27,9 +33,17 @@ interface SiteExplainerVideoModalProps {
   categories: [CategoryMeta, CategoryMeta, CategoryMeta];
   palette?: ThemePalette;
   isOwner?: boolean;
+  userEmail?: string;
   autoDownload?: boolean;
   onAutoDownloadHandled?: () => void;
   onClose: () => void;
+}
+
+interface SavedVideoMeta {
+  exists: boolean;
+  sizeBytes?: number;
+  updatedAt?: string;
+  source?: string;
 }
 
 type EgyptianVoiceId = 'Charon';
@@ -252,6 +266,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   categories,
   palette = DEFAULT_THEME_PALETTE,
   isOwner = false,
+  userEmail = '',
   autoDownload = false,
   onAutoDownloadHandled,
   onClose,
@@ -459,6 +474,12 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   const [exportProgress, setExportProgress] = useState(0);
   const [exportNote, setExportNote] = useState<string | null>(null);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [savedMeta, setSavedMeta] = useState<SavedVideoMeta>({ exists: false });
+  const [loadingSavedMeta, setLoadingSavedMeta] = useState(false);
+  const [ownerStudioMode, setOwnerStudioMode] = useState(false);
+  const [isMicRecording, setIsMicRecording] = useState(false);
+  const [micRecordSec, setMicRecordSec] = useState(0);
+  const [savingToSite, setSavingToSite] = useState(false);
 
   const isPlayingRef = useRef(true);
   const activeIdxRef = useRef(0);
@@ -471,6 +492,14 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
   const postAudioHoldRef = useRef(0);
   const ttsQuotaBlockedRef = useRef(false);
   const liveBedCtxRef = useRef<AudioContext | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micRecorderRef = useRef<MediaRecorder | null>(null);
+  const micAudioCtxRef = useRef<AudioContext | null>(null);
+  const micTimerRef = useRef<number | null>(null);
+  const micDrawTimerRef = useRef<number | null>(null);
+  const micChunksRef = useRef<BlobPart[]>([]);
+  const micCancelledRef = useRef(false);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -596,6 +625,71 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     }
   };
 
+  const buildClipFromArrayBuffer = async (
+    arrayBuffer: ArrayBuffer,
+    mimeType: string,
+    cacheKey: string,
+    chapterIdx: number
+  ): Promise<CachedAudioClip> => {
+    const copy = arrayBuffer.slice(0);
+    const blob = new Blob([copy], { type: mimeType });
+    const blobUrl = URL.createObjectURL(blob);
+
+    const durationSec = await new Promise<number>((resolve) => {
+      const probe = new Audio(blobUrl);
+      let settled = false;
+      const done = (val: number) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(val);
+      };
+      const timer = window.setTimeout(() => done(FALLBACK_CHAPTER_SEC), 2500);
+      probe.addEventListener(
+        'loadedmetadata',
+        () => {
+          done(
+            Number.isFinite(probe.duration) && probe.duration > 0.5
+              ? probe.duration
+              : FALLBACK_CHAPTER_SEC
+          );
+        },
+        { once: true }
+      );
+      probe.addEventListener('error', () => done(FALLBACK_CHAPTER_SEC), { once: true });
+    });
+
+    const clip: CachedAudioClip = {
+      blobUrl,
+      arrayBuffer: copy,
+      durationSec,
+    };
+    audioCacheRef.current.set(cacheKey, clip);
+    setChapterDurations((prev) => {
+      const next = [...prev];
+      next[chapterIdx] = Math.max(9.0, durationSec + 0.55);
+      return next;
+    });
+    setAudioError(null);
+    return clip;
+  };
+
+  const fetchStaticVoiceoverClip = async (
+    chapterIdx: number,
+    cacheKey: string
+  ): Promise<CachedAudioClip | null> => {
+    if (chapterIdx < 0 || chapterIdx > 11) return null;
+    try {
+      const res = await fetch(`/assets/voiceover/ch${chapterIdx}.m4a`);
+      if (!res.ok) return null;
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength < 1024) return null;
+      return await buildClipFromArrayBuffer(buf, 'audio/mp4', cacheKey, chapterIdx);
+    } catch {
+      return null;
+    }
+  };
+
   const fetchEgyptianTtsClip = async (
     chapterIdx: number,
     voice: EgyptianVoiceId
@@ -606,85 +700,58 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     const existing = audioCacheRef.current.get(key);
     if (existing) return existing;
 
-    if (ttsQuotaBlockedRef.current) {
-      return null;
-    }
-
     const inflight = inFlightTtsRef.current.get(key);
     if (inflight) return inflight;
 
     const task = (async (): Promise<CachedAudioClip | null> => {
-      try {
-        const res = await fetch('/api/tts/egyptian', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: ch.narration, voice }),
-        });
-        const data = (await res.json()) as {
-          audioBase64?: string;
-          mimeType?: string;
-          error?: string;
-          code?: string;
-        };
-        if (!res.ok || !data.audioBase64) {
-          if (res.status === 429 || res.status === 503 || data.code === 'TTS_QUOTA_EXCEEDED') {
+      // 1. الأولوية القصوى للملفات الصوتية الثابتة المحفوظة داخل الموقع (تعمل فوراً بدون طلب AI)
+      const preferStatic = chapterIdx > 0 || storeName.trim() === 'بدال برو';
+      if (preferStatic) {
+        const staticClip = await fetchStaticVoiceoverClip(chapterIdx, key);
+        if (staticClip) return staticClip;
+      }
+
+      if (!ttsQuotaBlockedRef.current) {
+        try {
+          const res = await fetch('/api/tts/egyptian', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: ch.narration, voice }),
+          });
+          const data = (await res.json()) as {
+            audioBase64?: string;
+            mimeType?: string;
+          };
+          if (res.ok && data.audioBase64) {
+            const binary = atob(data.audioBase64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) {
+              bytes[i] = binary.charCodeAt(i);
+            }
+            return await buildClipFromArrayBuffer(
+              bytes.buffer,
+              data.mimeType || 'audio/wav',
+              key,
+              chapterIdx
+            );
+          }
+          if (res.status === 429 || res.status === 503) {
             ttsQuotaBlockedRef.current = true;
           }
-          setAudioError(
-            data.error ||
-              'تم استهلاك الحد المجاني لصوت الذكاء الاصطناعي — تم تفعيل الصوت العربي المحلي والموسيقى تلقائياً.'
-          );
-          return null;
+        } catch {
+          // fall through to static clip
         }
-
-        const binary = atob(data.audioBase64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i += 1) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        const blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
-        const blobUrl = URL.createObjectURL(blob);
-
-        const durationSec = await new Promise<number>((resolve) => {
-          const probe = new Audio(blobUrl);
-          probe.addEventListener(
-            'loadedmetadata',
-            () => {
-              resolve(
-                Number.isFinite(probe.duration) && probe.duration > 0.5
-                  ? probe.duration
-                  : FALLBACK_CHAPTER_SEC
-              );
-            },
-            { once: true }
-          );
-          probe.addEventListener(
-            'error',
-            () => resolve(FALLBACK_CHAPTER_SEC),
-            { once: true }
-          );
-        });
-
-        const clip: CachedAudioClip = {
-          blobUrl,
-          arrayBuffer: bytes.buffer,
-          durationSec,
-        };
-        audioCacheRef.current.set(key, clip);
-        setChapterDurations((prev) => {
-          const next = [...prev];
-          next[chapterIdx] = Math.max(9.0, durationSec + 0.55);
-          return next;
-        });
-        setAudioError(null);
-        return clip;
-      } catch {
-        setAudioError('تعذر الاتصال بصوت الذكاء الاصطناعي — تم تفعيل الصوت المحلي والموسيقى.');
-        return null;
-      } finally {
-        inFlightTtsRef.current.delete(key);
       }
-    })();
+
+      // 2. خط رجعة ثابت ومضمون دائماً من ملفات الموقع المحلية
+      const fallbackStatic = await fetchStaticVoiceoverClip(chapterIdx, key);
+      if (fallbackStatic) return fallbackStatic;
+
+      setAudioError('تعذر تحميل ملف التعليق الصوتي — جاري تشغيل الموسيقى والصوت المحلي.');
+      return null;
+    })().finally(() => {
+      inFlightTtsRef.current.delete(key);
+    });
 
     inFlightTtsRef.current.set(key, task);
     return task;
@@ -778,8 +845,47 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     }
   };
 
+  const refreshSavedMeta = async (): Promise<SavedVideoMeta> => {
+    setLoadingSavedMeta(true);
+    try {
+      const res = await fetch('/api/video/saved-explainer/meta', { cache: 'no-store' });
+      const data = (await res.json()) as SavedVideoMeta;
+      const nextMeta: SavedVideoMeta = data?.exists ? data : { exists: false };
+      setSavedMeta(nextMeta);
+      return nextMeta;
+    } catch {
+      setSavedMeta({ exists: false });
+      return { exists: false };
+    } finally {
+      setLoadingSavedMeta(false);
+    }
+  };
+
+  const cleanupMicRecordingHandles = () => {
+    if (micTimerRef.current !== null) {
+      window.clearInterval(micTimerRef.current);
+      micTimerRef.current = null;
+    }
+    if (micDrawTimerRef.current !== null) {
+      window.clearInterval(micDrawTimerRef.current);
+      micDrawTimerRef.current = null;
+    }
+    if (micStreamRef.current) {
+      for (const t of micStreamRef.current.getTracks()) {
+        t.stop();
+      }
+      micStreamRef.current = null;
+    }
+    if (micAudioCtxRef.current) {
+      void micAudioCtxRef.current.close().catch(() => undefined);
+      micAudioCtxRef.current = null;
+    }
+    micRecorderRef.current = null;
+  };
+
   useEffect(() => {
     return () => {
+      cleanupMicRecordingHandles();
       stopAudioPlayback();
       for (const clip of audioCacheRef.current.values()) {
         URL.revokeObjectURL(clip.blobUrl);
@@ -790,8 +896,20 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
   useEffect(() => {
     if (!open) {
+      micCancelledRef.current = true;
+      if (micRecorderRef.current && micRecorderRef.current.state !== 'inactive') {
+        try {
+          micRecorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      cleanupMicRecordingHandles();
+      setIsMicRecording(false);
+      setMicRecordSec(0);
       stopAudioPlayback();
       setExporting(false);
+      setSavingToSite(false);
       return;
     }
     activeIdxRef.current = 0;
@@ -803,25 +921,32 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     setExportNote(null);
     setAudioError(null);
     setAutoplayBlocked(false);
+    setOwnerStudioMode(false);
+    void refreshSavedMeta();
     return () => {
       stopAudioPlayback();
     };
   }, [open]);
 
+  const showingSavedVideo = savedMeta.exists && !ownerStudioMode && !isMicRecording && !exporting && !savingToSite;
+
   useEffect(() => {
-    if (!open) return;
-    if (!isPlaying || !voiceEnabled || exporting) {
+    if (!open || showingSavedVideo || isMicRecording) {
+      stopAudioPlayback();
+      return;
+    }
+    if (!isPlaying || !voiceEnabled || exporting || savingToSite) {
       stopAudioPlayback();
       return;
     }
     void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
-  }, [open, activeIdx, isPlaying, voiceEnabled, selectedVoice, exporting]);
+  }, [open, activeIdx, isPlaying, voiceEnabled, selectedVoice, exporting, savingToSite, showingSavedVideo, isMicRecording]);
 
   useEffect(() => {
-    if (!open || !isOwner || !autoDownload || exporting) return;
+    if (!open || !isOwner || !autoDownload || exporting || loadingSavedMeta) return;
     onAutoDownloadHandled?.();
     void handleExportVideo();
-  }, [open, isOwner, autoDownload]);
+  }, [open, isOwner, autoDownload, loadingSavedMeta]);
 
   useEffect(() => {
     if (!open) return;
@@ -1309,7 +1434,8 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     targetAspect: VideoAspectMode = '16:9',
     videoBitrate = 3_200_000,
     skipServerMp4Convert = false,
-    targetQuality: VideoQualityMode = 'compact'
+    targetQuality: VideoQualityMode = 'compact',
+    forceVoice = false
   ): Promise<{ blob: Blob; totalExportSec: number }> => {
     const previewCanvas = canvasRef.current;
     const previewCtx = previewCanvas?.getContext('2d') || null;
@@ -1324,7 +1450,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     const decodedBuffers: (AudioBuffer | null)[] = Array(chapters.length).fill(null);
     const chapterSecList: number[] = [];
 
-    if (voiceEnabled) {
+    if (voiceEnabled || forceVoice) {
       let decodeCtx: AudioContext | null = null;
       try {
         decodeCtx = new AudioContext({ sampleRate: AUDIO_SAMPLE_RATE });
@@ -1733,8 +1859,42 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     return { blob: await convRes.blob(), totalExportSec };
   };
 
+  const uploadBlobToSavedExplainer = async (blob: Blob, sourceLabel: string) => {
+    const res = await fetch('/api/video/save-explainer', {
+      method: 'POST',
+      headers: {
+        'Content-Type': blob.type || 'video/webm',
+        'x-user-email': userEmail,
+        'x-video-source': sourceLabel,
+      },
+      body: blob,
+    });
+    const data = (await res.json()) as SavedVideoMeta & { error?: string };
+    if (!res.ok || !data.exists) {
+      throw new Error(data.error || 'تعذر حفظ الفيديو داخل الموقع.');
+    }
+    setSavedMeta(data);
+    setOwnerStudioMode(false);
+    return data;
+  };
+
   const handleExportVideo = async () => {
     if (!isOwner) return;
+    if (savedMeta.exists && !ownerStudioMode) {
+      setExportNote('جاري تنزيل الفيديو المحفوظ بالموقع...');
+      try {
+        const res = await fetch('/api/video/saved-explainer.mp4');
+        if (!res.ok) throw new Error('تعذر تنزيل الفيديو المحفوظ.');
+        const blob = await res.blob();
+        const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
+        triggerFileDownload(blob, `${getSafeStoreFilePrefix()}-FullHD-1080p.mp4`);
+        setExportNote(`تم تحميل الفيديو المحفوظ (${sizeMb} MB) بنجاح!`);
+      } catch (err) {
+        setExportNote(err instanceof Error ? err.message : 'تعذر تحميل الفيديو.');
+      }
+      return;
+    }
+
     const safeDurationBackup = [...durationsRef.current];
     setExportNote('جاري تجهيز فيديو MP4 بدقة Full HD 1080p وحجم خفيف مناسب لكل المنصات...');
     setExporting(true);
@@ -1743,7 +1903,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     stopAudioPlayback();
 
     try {
-      const { blob } = await encodeFullVideoBlob('16:9', 3_200_000, false, 'compact');
+      const { blob } = await encodeFullVideoBlob('16:9', 3_200_000, false, 'compact', true);
       const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
       triggerFileDownload(blob, `${getSafeStoreFilePrefix()}-FullHD-1080p.mp4`);
       setExportProgress(100);
@@ -1760,6 +1920,241 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
     }
   };
 
+  const handleSaveBuiltInVideoToSite = async () => {
+    if (!isOwner || exporting || savingToSite || isMicRecording) return;
+    const safeDurationBackup = [...durationsRef.current];
+    setExportNote('جاري تسجيل وتثبيت الفيديو بالصوت المصري داخل الموقع بشكل دائم...');
+    setSavingToSite(true);
+    setExporting(true);
+    setExportProgress(2);
+    setIsPlaying(false);
+    stopAudioPlayback();
+
+    try {
+      const { blob } = await encodeFullVideoBlob('16:9', 3_200_000, true, 'compact', true);
+      setExportProgress(90);
+      setExportNote('جاري ضغط وحفظ الفيديو داخل الموقع (MP4) ليشاهده الجميع فوراً...');
+      const saved = await uploadBlobToSavedExplainer(blob, 'built-in-egyptian');
+      const sizeMb = ((saved.sizeBytes || blob.size) / (1024 * 1024)).toFixed(1);
+      setExportProgress(100);
+      setExportNote(
+        `تم حفظ الفيديو بالصوت المصري داخل الموقع (${sizeMb} MB) — سيعرض الموقع هذا الفيديو المسجل لجميع الزوار دون الحاجة لأي توليد صوت ذكي.`
+      );
+    } catch (err) {
+      setExportNote(err instanceof Error ? err.message : 'تعذر حفظ الفيديو في الموقع.');
+    } finally {
+      durationsRef.current = safeDurationBackup;
+      setExporting(false);
+      setSavingToSite(false);
+    }
+  };
+
+  const handleStartMicRecording = async () => {
+    if (!isOwner || isMicRecording || exporting || savingToSite) return;
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setExportNote('المتصفح الحالي لا يدعم تسجيل الصوت من الميكروفون مباشرة.');
+      return;
+    }
+
+    setExportNote(null);
+    stopAudioPlayback();
+    setVoiceEnabled(false);
+    setOwnerStudioMode(true);
+
+    try {
+      const micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      micStreamRef.current = micStream;
+
+      const audioCtx = new AudioContext({ sampleRate: 48_000 });
+      micAudioCtxRef.current = audioCtx;
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
+      const micSource = audioCtx.createMediaStreamSource(micStream);
+      const micGain = audioCtx.createGain();
+      micGain.gain.value = 1.25;
+      const compressor = audioCtx.createDynamicsCompressor();
+      const audioDest = audioCtx.createMediaStreamDestination();
+      micSource.connect(micGain);
+      micGain.connect(compressor);
+      compressor.connect(audioDest);
+
+      const recCanvas = document.createElement('canvas');
+      recCanvas.width = 1920;
+      recCanvas.height = 1080;
+      const recCtx = recCanvas.getContext('2d');
+      if (!recCtx) {
+        throw new Error('تعذر تهيئة لوحة تسجيل الفيديو.');
+      }
+
+      advanceToChapter(0);
+      setIsPlaying(true);
+      isPlayingRef.current = true;
+
+      const startWall = performance.now();
+      micDrawTimerRef.current = window.setInterval(() => {
+        const elapsed = (performance.now() - startWall) / 1000;
+        recCtx.save();
+        recCtx.setTransform(1.5, 0, 0, 1.5, 0, 0);
+        drawScene(recCtx, activeIdxRef.current, sceneTimeRef.current, elapsed, true, '16:9');
+        recCtx.restore();
+      }, 33);
+
+      const canvasStream = recCanvas.captureStream(30);
+      const combined = new MediaStream([
+        ...canvasStream.getVideoTracks(),
+        ...audioDest.stream.getAudioTracks(),
+      ]);
+
+      const mimeType = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1,mp4a.40.2')
+        ? 'video/mp4;codecs=avc1,mp4a.40.2'
+        : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+          ? 'video/webm;codecs=vp9,opus'
+          : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+            ? 'video/webm;codecs=vp8,opus'
+            : MediaRecorder.isTypeSupported('video/webm')
+              ? 'video/webm'
+              : '';
+
+      const recorder = mimeType
+        ? new MediaRecorder(combined, {
+            mimeType,
+            videoBitsPerSecond: 2_800_000,
+            audioBitsPerSecond: 128_000,
+          })
+        : new MediaRecorder(combined);
+
+      micChunksRef.current = [];
+      micCancelledRef.current = false;
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          micChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const recorded = new Blob(micChunksRef.current, { type: mimeType || 'video/webm' });
+        micChunksRef.current = [];
+        cleanupMicRecordingHandles();
+        setIsMicRecording(false);
+        setMicRecordSec(0);
+        if (micCancelledRef.current) {
+          setExportNote('تم إلغاء التسجيل الصوتي.');
+          return;
+        }
+        if (recorded.size < 4096) {
+          setExportNote('التسجيل قصير جداً — حاول التسجيل لبضع ثوانٍ.');
+          return;
+        }
+        void (async () => {
+          setSavingToSite(true);
+          setExportNote('جاري تحويل وحفظ الفيديو المسجل بصوتك داخل الموقع...');
+          try {
+            const saved = await uploadBlobToSavedExplainer(recorded, 'owner-mic');
+            const sizeMb = ((saved.sizeBytes || recorded.size) / (1024 * 1024)).toFixed(1);
+            setExportNote(
+              `تم حفظ الفيديو بصوتك داخل الموقع (${sizeMb} MB)! كل من يفتح فيديو الشرح سيشاهد تسجيلك الآن.`
+            );
+          } catch (err) {
+            setExportNote(
+              err instanceof Error ? err.message : 'تعذر حفظ الفيديو المسجل بصوتك.'
+            );
+          } finally {
+            setSavingToSite(false);
+          }
+        })();
+      };
+
+      micRecorderRef.current = recorder;
+      recorder.start(250);
+      setIsMicRecording(true);
+      setMicRecordSec(0);
+      micTimerRef.current = window.setInterval(() => {
+        setMicRecordSec((prev) => prev + 1);
+      }, 1000);
+    } catch (err) {
+      cleanupMicRecordingHandles();
+      setIsMicRecording(false);
+      setExportNote(
+        err instanceof Error
+          ? `تعذر تشغيل الميكروفون: ${err.message}`
+          : 'يرجى السماح بالوصول إلى الميكروفون من المتصفح لتسجيل الفيديو بصوتك.'
+      );
+    }
+  };
+
+  const handleFinishMicRecording = () => {
+    if (!isMicRecording || !micRecorderRef.current) return;
+    micCancelledRef.current = false;
+    setIsPlaying(false);
+    if (micRecorderRef.current.state !== 'inactive') {
+      micRecorderRef.current.stop();
+    }
+  };
+
+  const handleCancelMicRecording = () => {
+    if (!isMicRecording || !micRecorderRef.current) return;
+    micCancelledRef.current = true;
+    setIsPlaying(false);
+    if (micRecorderRef.current.state !== 'inactive') {
+      micRecorderRef.current.stop();
+    } else {
+      cleanupMicRecordingHandles();
+      setIsMicRecording(false);
+    }
+  };
+
+  const handleUploadVideoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isOwner) return;
+    if (file.size > 145 * 1024 * 1024) {
+      setExportNote('حجم الفيديو أكبر من الحد المسموح (145 MB).');
+      return;
+    }
+    setSavingToSite(true);
+    setExportNote('جاري رفع وضغط الفيديو وحفظه داخل الموقع...');
+    try {
+      const saved = await uploadBlobToSavedExplainer(file, 'uploaded');
+      const sizeMb = ((saved.sizeBytes || file.size) / (1024 * 1024)).toFixed(1);
+      setExportNote(`تم رفع وحفظ الفيديو بالموقع بنجاح (${sizeMb} MB).`);
+    } catch (err) {
+      setExportNote(err instanceof Error ? err.message : 'تعذر رفع الفيديو للموقع.');
+    } finally {
+      setSavingToSite(false);
+    }
+  };
+
+  const handleDeleteSavedVideo = async () => {
+    if (!isOwner || savingToSite || exporting) return;
+    setSavingToSite(true);
+    try {
+      const res = await fetch('/api/video/saved-explainer', {
+        method: 'DELETE',
+        headers: { 'x-user-email': userEmail },
+      });
+      if (!res.ok) throw new Error('تعذر حذف الفيديو المحفوظ.');
+      setSavedMeta({ exists: false });
+      setOwnerStudioMode(false);
+      setExportNote('تمت إزالة الفيديو المسجل — عاد الموقع للعرض التفاعلي بالصوت الثابت.');
+    } catch (err) {
+      setExportNote(err instanceof Error ? err.message : 'تعذر حذف الفيديو المحفوظ.');
+    } finally {
+      setSavingToSite(false);
+    }
+  };
+
   if (!open) return null;
 
   return (
@@ -1773,7 +2168,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
         aria-label="فيديو شرح الموقع من الصفر حتى الشجرة"
         onClick={(e) => {
           e.stopPropagation();
-          if (autoplayBlocked && voiceEnabled && isPlaying) {
+          if (!showingSavedVideo && !isMicRecording && autoplayBlocked && voiceEnabled && isPlaying) {
             ensureUnlockedAudio();
             setAutoplayBlocked(false);
             void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
@@ -1789,61 +2184,67 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
             </span>
             <div>
               <h2 className="font-display text-base font-bold text-brand-text sm:text-lg">
-                شرح {storeName} الكامل (دقيقتان) · من تسجيل الدخول للشجرة
+                شرح {storeName} الكامل · من تسجيل الدخول للشجرة
               </h2>
               <p className="text-[11px] text-brand-secondary">
-                12 فصلاً بدقة Full HD 1080p · جودة موحدة وحجم خفيف مناسب لكل المنصات
+                {showingSavedVideo
+                  ? 'فيديو مسجل محفوظ بالموقع · يعمل بالصوت مباشرة بدون أي استهلاك ذكاء اصطناعي'
+                  : '12 فصلاً بدقة Full HD 1080p · تعليق صوتي مصري محفوظ بالكامل بالموقع'}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-xl border border-brand-accent/30 bg-brand-surface px-3 py-1.5">
-              <Mic className="h-3.5 w-3.5 text-brand-accent" />
-              <span className="text-xs font-bold text-brand-text">
-                صوت مصري رجالي رزين وواضح
-              </span>
-            </div>
+            {!showingSavedVideo && !isMicRecording && (
+              <>
+                <div className="flex items-center gap-1.5 rounded-xl border border-brand-accent/30 bg-brand-surface px-3 py-1.5">
+                  <Mic className="h-3.5 w-3.5 text-brand-accent" />
+                  <span className="text-xs font-bold text-brand-text">
+                    صوت مصري رجالي محفوظ
+                  </span>
+                </div>
 
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={() => {
-                ensureUnlockedAudio();
-                const next = !voiceEnabled;
-                setVoiceEnabled(next);
-                if (!next) {
-                  stopAudioPlayback();
-                } else if (isPlaying) {
-                  void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
-                }
-              }}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
-                voiceEnabled
-                  ? 'border-brand-accent bg-brand-accent text-brand-bg'
-                  : 'border-brand-accent/35 bg-brand-surface text-brand-text hover:border-brand-accent'
-              }`}
-            >
-              {audioLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : voiceEnabled ? (
-                <Volume2 className="h-4 w-4" />
-              ) : (
-                <VolumeX className="h-4 w-4" />
-              )}
-              <span>
-                {audioLoading
-                  ? 'جاري تجهيز الصوت...'
-                  : voiceEnabled
-                    ? 'الصوت: مفعّل'
-                    : 'تشغيل الصوت'}
-              </span>
-            </button>
+                <button
+                  type="button"
+                  disabled={exporting || savingToSite}
+                  onClick={() => {
+                    ensureUnlockedAudio();
+                    const next = !voiceEnabled;
+                    setVoiceEnabled(next);
+                    if (!next) {
+                      stopAudioPlayback();
+                    } else if (isPlaying) {
+                      void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
+                    }
+                  }}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                    voiceEnabled
+                      ? 'border-brand-accent bg-brand-accent text-brand-bg'
+                      : 'border-brand-accent/35 bg-brand-surface text-brand-text hover:border-brand-accent'
+                  }`}
+                >
+                  {audioLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : voiceEnabled ? (
+                    <Volume2 className="h-4 w-4" />
+                  ) : (
+                    <VolumeX className="h-4 w-4" />
+                  )}
+                  <span>
+                    {audioLoading
+                      ? 'جاري تجهيز الصوت...'
+                      : voiceEnabled
+                        ? 'الصوت: مفعّل'
+                        : 'تشغيل الصوت'}
+                  </span>
+                </button>
+              </>
+            )}
 
             {isOwner && (
               <button
                 type="button"
-                disabled={exporting}
+                disabled={exporting || savingToSite || isMicRecording}
                 onClick={handleExportVideo}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-brand-primary bg-brand-primary px-3 text-xs font-bold text-white transition-colors hover:brightness-110 disabled:opacity-60"
               >
@@ -1869,7 +2270,136 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
 
         {/* شاشة الفيديو */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-          {audioError && (
+          {/* أدوات المالك لتسجيل الفيديو بالصوت أو حفظه داخل الموقع */}
+          {isOwner && (
+            <div className="mb-3 rounded-2xl border border-brand-accent/30 bg-brand-surface/75 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-brand-accent">
+                  <Video className="h-4 w-4" />
+                  <span>
+                    {savedMeta.exists
+                      ? `فيديو الموقع محفوظ حالياً (${((savedMeta.sizeBytes || 0) / (1024 * 1024)).toFixed(1)} MB) ويعرض للجميع بالصوت`
+                      : 'استوديو المالك: سجّل الفيديو بصوتك أو ثبّته بالصوت المصري داخل الموقع'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isMicRecording && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={exporting || savingToSite}
+                        onClick={handleStartMicRecording}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-rose-400/50 bg-rose-500/20 px-3 text-xs font-bold text-rose-200 transition-colors hover:bg-rose-500/35 disabled:opacity-60"
+                      >
+                        <Mic className="h-3.5 w-3.5" />
+                        <span>تسجيل بصوتي وحفظه بالموقع</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={exporting || savingToSite}
+                        onClick={handleSaveBuiltInVideoToSite}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-brand-accent/50 bg-brand-accent/15 px-3 text-xs font-bold text-brand-accent transition-colors hover:bg-brand-accent hover:text-brand-bg disabled:opacity-60"
+                      >
+                        {savingToSite ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5" />
+                        )}
+                        <span>تثبيت الفيديو بالصوت المصري بالموقع</span>
+                      </button>
+
+                      <input
+                        ref={uploadInputRef}
+                        type="file"
+                        accept="video/*"
+                        className="hidden"
+                        onChange={handleUploadVideoFile}
+                      />
+                      <button
+                        type="button"
+                        disabled={exporting || savingToSite}
+                        onClick={() => uploadInputRef.current?.click()}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-3 text-xs font-bold text-brand-text transition-colors hover:border-brand-accent disabled:opacity-60"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>رفع فيديو MP4 جاهز</span>
+                      </button>
+                    </>
+                  )}
+
+                  {savedMeta.exists && !isMicRecording && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={exporting || savingToSite}
+                        onClick={() => setOwnerStudioMode((prev) => !prev)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-brand-accent/40 bg-brand-bg px-3 text-xs font-bold text-brand-accent"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>{ownerStudioMode ? 'مشاهدة الفيديو المحفوظ' : 'معاينة العرض التفاعلي'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={exporting || savingToSite}
+                        onClick={handleDeleteSavedVideo}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-red-400/40 bg-red-500/15 px-2.5 text-xs font-bold text-red-200 hover:bg-red-500/30 disabled:opacity-60"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>حذف المحفوظ</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {isMicRecording && (
+                <div className="mt-3 rounded-xl border border-rose-400/45 bg-rose-500/15 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-rose-200">
+                      <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
+                      <span>جاري التسجيل بصوتك الآن · {formatClock(micRecordSec)}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          advanceToChapter(activeIdx + 1);
+                          setIsPlaying(true);
+                        }}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-accent/50 bg-brand-bg px-3 text-xs font-bold text-brand-accent"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        <span>المشهد التالي ({activeIdx + 1}/12)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleFinishMicRecording}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                      >
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                        <span>إنهاء وحفظ بالموقع</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCancelMicRecording}
+                        className="inline-flex h-8 items-center rounded-lg border border-white/20 bg-white/5 px-2.5 text-xs font-bold text-slate-200"
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-2 rounded-lg bg-black/30 px-3 py-2 text-xs leading-relaxed text-brand-text">
+                    <strong className="text-brand-accent">النص المقترح للمشهد {activeIdx + 1}: </strong>
+                    {chapters[activeIdx]?.narration}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {audioError && !showingSavedVideo && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
               <span>{audioError}</span>
               <button
@@ -1885,16 +2415,17 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
                 }}
                 className="rounded-lg border border-amber-300/40 bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold text-amber-100 hover:bg-amber-400/25"
               >
-                إعادة محاولة الصوت الذكي
+                إعادة محاولة الصوت
               </button>
             </div>
           )}
-          {autoplayBlocked && voiceEnabled && (
+          {autoplayBlocked && voiceEnabled && !showingSavedVideo && !isMicRecording && (
             <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-brand-accent/40 bg-brand-accent/10 px-4 py-2 text-xs text-brand-accent">
               <span>المتصفح ينتظر تفاعل لتشغيل الصوت — اضغط لتشغيل الصوت الآن</span>
               <button
                 type="button"
                 onClick={() => {
+                  ensureUnlockedAudio();
                   setAutoplayBlocked(false);
                   void playChapterAudio(activeIdx, selectedVoice, sceneTimeRef.current);
                 }}
@@ -1910,6 +2441,18 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
             </p>
           )}
 
+          {showingSavedVideo ? (
+            <div className="relative overflow-hidden rounded-2xl border border-brand-accent/25 bg-black shadow-2xl">
+              <video
+                key={savedMeta.updatedAt || 'saved'}
+                src={`/api/video/saved-explainer.mp4?v=${encodeURIComponent(savedMeta.updatedAt || '1')}`}
+                controls
+                playsInline
+                preload="metadata"
+                className="aspect-video w-full bg-black"
+              />
+            </div>
+          ) : (
           <div className="relative overflow-hidden rounded-2xl border border-brand-accent/25 bg-brand-bg shadow-2xl">
             <div className="relative flex items-center justify-center bg-black/25">
               <canvas
@@ -1917,7 +2460,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
                 width={1280}
                 height={720}
                 onClick={() => {
-                  if (exporting) return;
+                  if (exporting || isMicRecording) return;
                   ensureUnlockedAudio();
                   if (autoplayBlocked && voiceEnabled && isPlaying) {
                     setAutoplayBlocked(false);
@@ -1928,7 +2471,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
                 }}
                 className="aspect-video w-full cursor-pointer"
               />
-              {autoplayBlocked && voiceEnabled && !exporting && (
+              {autoplayBlocked && voiceEnabled && !exporting && !isMicRecording && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2022,8 +2565,10 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
               </div>
             </div>
           </div>
+          )}
 
           {/* أزرار الانتقال المباشر بين الـ 12 فصلاً */}
+          {!showingSavedVideo && (
           <div className="mt-4">
             <p className="mb-2 text-xs font-bold text-brand-secondary">
               فصول الشرح الكاملة (من تسجيل الدخول إلى شجرة الزوار 3D):
@@ -2059,6 +2604,7 @@ export const SiteExplainerVideoModal: React.FC<SiteExplainerVideoModalProps> = (
               })}
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>
